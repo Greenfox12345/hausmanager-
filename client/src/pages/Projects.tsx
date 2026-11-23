@@ -1,3 +1,4 @@
+import type { TaskCompletionData } from "@/components/CompleteTaskDialog";
 import { useState, useMemo, useEffect, useCallback } from "react";
 import { useLocation } from "wouter";
 import { useCompatAuth } from "@/hooks/useCompatAuth";
@@ -1071,14 +1072,17 @@ export default function Projects() {
     }
   };
 
-  const handleCompleteTask = async (data: { comment?: string; photoUrls: {url: string, filename: string}[]; fileUrls?: {url: string, filename: string}[] }) => {
+  const handleCompleteTask = async (data: TaskCompletionData) => {
     if (!selectedTask) return;
     await completeTaskMutation.mutateAsync({
       taskId: selectedTask.id,
       householdId: household!.householdId,
       memberId: member!.memberId,
       comment: data.comment,
+      balanceEfforts: data.balanceEfforts,
       photoUrls: data.photoUrls,
+      fileUrls: data.fileUrls,
+      shoppingItemsToInventory: data.shoppingItemsToInventory,
     });
   };
 
@@ -2587,6 +2591,7 @@ export default function Projects() {
               householdId: household!.householdId,
               memberId: member!.memberId,
               comment: data.comment,
+              balanceEfforts: data.balanceEfforts,
               photoUrls: data.photoUrls,
               fileUrls: data.fileUrls,
             });

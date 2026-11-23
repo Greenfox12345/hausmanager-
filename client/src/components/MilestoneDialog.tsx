@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   Dialog,
   DialogContent,
@@ -18,6 +18,7 @@ import { Loader2, Target } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { trpc } from "@/lib/trpc";
 import { useCompatAuth } from "@/hooks/useCompatAuth";
+import { toast } from "sonner";
 
 interface Task {
   id: number;
@@ -31,7 +32,7 @@ interface MilestoneDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   task: Task | null;
-  onAddMilestone: (data: { comment?: string; photoUrls: {url: string, filename: string}[]; fileUrls?: {url: string, filename: string}[] }) => Promise<void>;
+  onAddMilestone: (data: { balanceEfforts?: BalanceEffortDraft[]; comment?: string; photoUrls: {url: string, filename: string}[]; fileUrls?: {url: string, filename: string}[] }) => Promise<void>;
 }
 
 const MilestoneDialogComponent = function MilestoneDialog({
@@ -40,18 +41,20 @@ const MilestoneDialogComponent = function MilestoneDialog({
   task,
   onAddMilestone,
 }: MilestoneDialogProps) {
-  const { t } = useTranslation(["tasks", "common"]);
+  const { t } = useTranslation(["tasks", "common", "balance"]);
   const [comment, setComment] = useState("");
   const [photos, setPhotos] = useState<{url: string, filename: string}[]>([]);
   const [files, setFiles] = useState<{url: string, filename: string}[]>([]);
   const [balanceEfforts, setBalanceEfforts] = useState<BalanceEffortDraft[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
+  const submitInFlightRef = useRef(false);
   const [variableName, setVariableName] = useState("");
   const [variableValue, setVariableValue] = useState("");
   const [variableUnit, setVariableUnit] = useState("");
   const { household, member } = useCompatAuth();
-  const createBalanceEntryMutation = trpc.balance.create.useMutation();
+  const utils = trpc.useUtils();
+  const [balanceValid, setBalanceValid] = useState(true);
   const configuredVariableNames = Array.isArray(task?.variableInputNames) ? task.variableInputNames : [];
   const { data: projectVariables = {} } = trpc.planProjects.getVariablesForProjects.useQuery(
     { projectIds: task?.projectIds ?? [] },
@@ -70,6 +73,8 @@ const MilestoneDialogComponent = function MilestoneDialog({
       setComment("");
       setPhotos([]);
       setFiles([]);
+      setBalanceEfforts([]);
+      setBalanceValid(true);
       setVariableName("");
       setVariableValue("");
       setVariableUnit("");
@@ -86,11 +91,13 @@ const MilestoneDialogComponent = function MilestoneDialog({
   }, [open, task?.id, configuredVariableNames, projectVariables, task?.projectIds]);
 
   const handleSubmit = async () => {
-    if (!task) return;
+    if (!task || isSubmitting || submitInFlightRef.current || !balanceValid || isUploading || !comment.trim()) return;
 
+    submitInFlightRef.current = true;
     setIsSubmitting(true);
     try {
       await onAddMilestone({
+        balanceEfforts,
         comment: comment.trim() || undefined,
         photoUrls: photos,
         fileUrls: files,
@@ -109,20 +116,8 @@ const MilestoneDialogComponent = function MilestoneDialog({
           fileUrls: files,
         });
       }
-      if (household?.householdId && member?.memberId) {
-        await Promise.all(balanceEfforts.map((effort) => createBalanceEntryMutation.mutateAsync({
-          householdId: household.householdId,
-          recordedByMemberId: member.memberId,
-          memberId: effort.memberId,
-          entryType: effort.entryType,
-          amount: effort.amount,
-          minutes: effort.minutes,
-          description: effort.description,
-          sourceType: "milestone",
-          sourceId: task.id,
-          sourceLabel: task.name,
-        })));
-      }
+
+      await Promise.all([utils.balance.invalidate(), utils.activities.invalidate()]);
       // Reset form
       setComment("");
       setPhotos([]);
@@ -133,8 +128,10 @@ const MilestoneDialogComponent = function MilestoneDialog({
       setVariableUnit("");
       onOpenChange(false);
     } catch (error) {
-      console.error("Error adding milestone:", error);
+      console.error("Fehler beim Zwischenziel:", error);
+      toast.error(error instanceof Error ? error.message : t("tasks:messages.milestoneError"));
     } finally {
+      submitInFlightRef.current = false;
       setIsSubmitting(false);
     }
   };
@@ -150,7 +147,7 @@ const MilestoneDialogComponent = function MilestoneDialog({
 
   // Prevent closing dialog while uploading
   const handleOpenChange = (newOpen: boolean) => {
-    if (!newOpen && isUploading) {
+    if (!newOpen && (isUploading || isSubmitting)) {
       return;
     }
     onOpenChange(newOpen);
@@ -227,6 +224,9 @@ const MilestoneDialogComponent = function MilestoneDialog({
               memberId={member.memberId}
               defaultDescription={task.name}
               onChange={setBalanceEfforts}
+              onValidityChange={setBalanceValid}
+              initialExpenseRow
+              disabled={isSubmitting}
             />
           )}
 
@@ -256,12 +256,12 @@ const MilestoneDialogComponent = function MilestoneDialog({
         </div>
 
         <DialogFooter>
-          <Button variant="outline" onClick={handleCancel} disabled={isSubmitting}>
+          <Button variant="outline" onClick={handleCancel} disabled={isSubmitting || isUploading}>
             {t("common:actions.cancel")}
           </Button>
           <Button 
             onClick={handleSubmit} 
-            disabled={isSubmitting || !comment.trim()}
+            disabled={isSubmitting || isUploading || !balanceValid || !comment.trim()}
           >
             {isSubmitting ? (
               <>

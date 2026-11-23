@@ -120,6 +120,7 @@ export const balanceRouter = router({
         description: input.description,
         sourceType: input.sourceType,
         sourceId: input.sourceId ?? null,
+        sourceLabel: input.sourceLabel ?? null,
         occurredAt: input.occurredAt ?? new Date(),
       });
       const entryId = Number((created as any).insertId);
@@ -162,7 +163,30 @@ export const balanceRouter = router({
         ...(input.occurredAt !== undefined ? { occurredAt: input.occurredAt } : {}),
       }).where(eq(balanceEntries.id, input.entryId));
       const language = await getHouseholdLang(input.householdId);
-      await createActivityLog({ householdId: input.householdId, memberId: input.editorMemberId, activityType: "other", action: "balance_entry_updated", description: formatBalanceActivityText({ language, event: "updated", memberName: entry.memberName, entryType: entry.entryType, amount: entry.amount, minutes: entry.minutes, description: input.description ?? entry.description, sourceType: entry.sourceType }), relatedItemId: input.entryId, metadata: { balance: { entryId: input.entryId, memberName: responsibleMember?.memberName ?? entry.memberName, entryType: entry.entryType, amount: input.amount ?? entry.amount, minutes: input.minutes ?? entry.minutes, description: input.description ?? entry.description, sourceType: entry.sourceType, sourceId: entry.sourceId } } });
+      // Der Abschlusskontext bleibt unverändert, auch wenn Person oder Aufwandszweck geändert werden.
+      await createActivityLog({
+        householdId: input.householdId,
+        memberId: input.editorMemberId,
+        activityType: "other",
+        action: "balance_entry_updated",
+        description: formatBalanceActivityText({ language, event: "updated", memberName: responsibleMember?.memberName ?? entry.memberName, entryType: entry.entryType, amount: input.amount ?? entry.amount, minutes: input.minutes ?? entry.minutes, description: input.description ?? entry.description, sourceType: entry.sourceType, sourceLabel: entry.sourceLabel }),
+        relatedItemId: input.entryId,
+        metadata: {
+          balance: {
+            entryId: input.entryId,
+            memberName: responsibleMember?.memberName ?? entry.memberName,
+            entryType: entry.entryType,
+            amount: input.amount ?? entry.amount,
+            minutes: input.minutes ?? entry.minutes,
+            description: input.description ?? entry.description,
+            sourceType: entry.sourceType,
+            sourceId: entry.sourceId,
+            sourceLabel: entry.sourceLabel ?? null,
+            completionComment: entry.completionComment ?? null,
+            sourceActivityId: entry.sourceActivityId ?? null,
+          },
+        },
+      });
       return { success: true };
     }),
 
@@ -178,7 +202,30 @@ export const balanceRouter = router({
       if (!canModifyBalanceEntry(entry.createdAt)) throw new TRPCError({ code: "FORBIDDEN", message: "Bilanzaufwände können nur fünf Tage lang gelöscht werden." });
       await db.delete(balanceEntries).where(eq(balanceEntries.id, input.entryId));
       const language = await getHouseholdLang(input.householdId);
-      await createActivityLog({ householdId: input.householdId, memberId: input.editorMemberId, activityType: "other", action: "balance_entry_deleted", description: formatBalanceActivityText({ language, event: "deleted", memberName: entry.memberName, entryType: entry.entryType, amount: entry.amount, minutes: entry.minutes, description: entry.description, sourceType: entry.sourceType }), relatedItemId: input.entryId, metadata: { balance: { entryId: input.entryId, memberName: entry.memberName, entryType: entry.entryType, amount: entry.amount, minutes: entry.minutes, description: entry.description, sourceType: entry.sourceType, sourceId: entry.sourceId } } });
+      // Die Momentaufnahme muss nach dem Löschen des Bilanzpostens im Verlauf erhalten bleiben.
+      await createActivityLog({
+        householdId: input.householdId,
+        memberId: input.editorMemberId,
+        activityType: "other",
+        action: "balance_entry_deleted",
+        description: formatBalanceActivityText({ language, event: "deleted", memberName: entry.memberName, entryType: entry.entryType, amount: entry.amount, minutes: entry.minutes, description: entry.description, sourceType: entry.sourceType, sourceLabel: entry.sourceLabel }),
+        relatedItemId: input.entryId,
+        metadata: {
+          balance: {
+            entryId: input.entryId,
+            memberName: entry.memberName,
+            entryType: entry.entryType,
+            amount: entry.amount,
+            minutes: entry.minutes,
+            description: entry.description,
+            sourceType: entry.sourceType,
+            sourceId: entry.sourceId,
+            sourceLabel: entry.sourceLabel ?? null,
+            completionComment: entry.completionComment ?? null,
+            sourceActivityId: entry.sourceActivityId ?? null,
+          },
+        },
+      });
       return { success: true };
     }),
 });

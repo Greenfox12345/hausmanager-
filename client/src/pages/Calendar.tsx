@@ -1,3 +1,5 @@
+import type { TaskCompletionData } from "@/components/CompleteTaskDialog";
+import type { BalanceEffortDraftInput } from "../../../shared/balanceEffortDrafts";
 import { useState, useMemo, useRef, useEffect } from "react";
 import { useLocation } from "wouter";
 import { useCompatAuth } from "@/hooks/useCompatAuth";
@@ -5,6 +7,7 @@ import { trpc } from "@/lib/trpc";
 import AppLayout from "@/components/AppLayout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -93,7 +96,7 @@ export default function Calendar() {
     skippedCount: number;
     skippedOccurrenceDates: string[];
     nextDate: string | null;
-    pendingCompleteData: { comment?: string; photoUrls: {url: string, filename: string}[]; fileUrls?: {url: string, filename: string}[] } | null;
+    pendingCompleteData: TaskCompletionData | null;
   } | null>(null);
 
   const utils = trpc.useUtils();
@@ -143,7 +146,8 @@ export default function Calendar() {
   const completeTaskMutation = trpc.tasks.completeTask.useMutation({
     onSuccess: () => {
       utils.tasks.list.invalidate();
-      utils.activities.list.invalidate();
+      utils.activities.invalidate();
+      utils.balance.invalidate();
       setCompleteDialogOpen(false);
       setActionTask(null);
       toast.success(t("tasks:messages.completed"));
@@ -158,6 +162,8 @@ export default function Calendar() {
   const milestoneMutation = trpc.tasks.addMilestone.useMutation({
     onSuccess: () => {
       utils.tasks.list.invalidate();
+      utils.balance.invalidate();
+      utils.activities.invalidate();
       setMilestoneDialogOpen(false);
       setActionTask(null);
       toast.success(t("tasks:messages.milestoneRecorded", "Zwischenziel vermerkt!"));
@@ -1085,7 +1091,7 @@ export default function Calendar() {
     }
   };
 
-  const handleCompleteTask = async (data: { comment?: string; photoUrls: {url: string, filename: string}[]; fileUrls?: {url: string, filename: string}[] }) => {
+  const handleCompleteTask = async (data: TaskCompletionData) => {
     if (!actionTask || !household || !member) return;
 
     // For recurring tasks: check if the next occurrence is skipped
@@ -1105,7 +1111,7 @@ export default function Calendar() {
             pendingCompleteData: data,
           });
           setSkipConfirmOpen(true);
-          return; // Wait for user confirmation
+          return false; // Erst nach Zustimmung abschließen und Bilanz speichern
         }
       } catch (e) {
         // If check fails, proceed with normal completion
@@ -1115,7 +1121,7 @@ export default function Calendar() {
     await doCompleteTask(data);
   };
 
-  const doCompleteTask = async (data: { comment?: string; photoUrls: {url: string, filename: string}[]; fileUrls?: {url: string, filename: string}[] }) => {
+  const doCompleteTask = async (data: TaskCompletionData) => {
     if (!actionTask || !household || !member) return;
     // Use completeTask directly (handles rotation, skip-chain, milestone in one call)
     await completeTaskMutation.mutateAsync({
@@ -1123,18 +1129,21 @@ export default function Calendar() {
       householdId: household.householdId,
       memberId: member.memberId,
       comment: data.comment,
+      balanceEfforts: data.balanceEfforts,
       photoUrls: data.photoUrls,
       fileUrls: data.fileUrls,
+      shoppingItemsToInventory: data.shoppingItemsToInventory,
     });
   };
 
-  const handleAddMilestone = async (data: { comment?: string; photoUrls: {url: string, filename: string}[]; fileUrls?: {url: string, filename: string}[] }) => {
+  const handleAddMilestone = async (data: { balanceEfforts?: BalanceEffortDraftInput[]; comment?: string; photoUrls: {url: string, filename: string}[]; fileUrls?: {url: string, filename: string}[] }) => {
     if (!actionTask || !household || !member) return;
     await milestoneMutation.mutateAsync({
       taskId: actionTask.id,
       householdId: household.householdId,
       memberId: member.memberId,
       comment: data.comment,
+      balanceEfforts: data.balanceEfforts,
       photoUrls: data.photoUrls,
       fileUrls: data.fileUrls,
     });
@@ -1438,7 +1447,7 @@ export default function Calendar() {
                           )}
                           {!task.isCompleted && !task.isCompletedOccurrence && !task.isFutureOccurrence && !(task as any).isSkippedOccurrence && canDirectlyManageTask(task.assignedTo, member?.memberId ?? 0) && (
                             <>
-                              <Button size="sm" variant="outline" onClick={async (e) => { e.stopPropagation(); setActionTask(task); pendingPopupCloseRef.current = onClose; const isRecurring = Boolean(task.repeatInterval && task.repeatUnit); if (isRecurring && household) { try { const check = await utils.tasks.checkNextOccurrence.fetch({ taskId: task.id, householdId: household.householdId }); if (check.skippedCount > 0) { setSkipConfirmData({ skippedCount: check.skippedCount, skippedOccurrenceDates: check.skippedOccurrenceDates, nextDate: check.nextDate, pendingCompleteData: { comment: undefined, photoUrls: [], fileUrls: [] } }); setSkipConfirmOpen(true); return; } } catch {} } setCompleteDialogOpen(true); }}>
+                              <Button size="sm" variant="outline" onClick={async (e) => { e.stopPropagation(); setActionTask(task); pendingPopupCloseRef.current = onClose; setCompleteDialogOpen(true); }}>
                                 <Check className="h-4 w-4 mr-1" />{t("tasks:actions.complete", "Abschließen")}
                               </Button>
                               <Button size="sm" variant="outline" className="text-blue-600 hover:bg-blue-50" onClick={(e) => { e.stopPropagation(); const targetDate = task.occurrenceDate || new Date(task.dueDate!); setNoteTask({ ...task, targetDate }); setNoteText(task.occurrenceNote || ""); setNoteDialogOpen(true); onClose(); }}>
@@ -1708,27 +1717,6 @@ export default function Calendar() {
                                           onClick={async (e) => {
                                             e.stopPropagation();
                                             setActionTask(task);
-                                            const isRecurring = Boolean(task.repeatInterval && task.repeatUnit);
-                                            if (isRecurring && household) {
-                                              try {
-                                                const check = await utils.tasks.checkNextOccurrence.fetch({
-                                                  taskId: task.id,
-                                                  householdId: household.householdId,
-                                                });
-                                                if (check.skippedCount > 0) {
-                                                  setSkipConfirmData({
-                                                    skippedCount: check.skippedCount,
-                                                    skippedOccurrenceDates: check.skippedOccurrenceDates,
-                                                    nextDate: check.nextDate,
-                                                    pendingCompleteData: { comment: undefined, photoUrls: [], fileUrls: [] },
-                                                  });
-                                                  setSkipConfirmOpen(true);
-                                                  return;
-                                                }
-                                              } catch {
-                                                // ignore, proceed normally
-                                              }
-                                            }
                                             setCompleteDialogOpen(true);
                                           }}
                                         >
@@ -1945,27 +1933,6 @@ export default function Calendar() {
                                       onClick={async (e) => {
                                         e.stopPropagation();
                                         setActionTask(task);
-                                        const isRecurring = Boolean(task.repeatInterval && task.repeatUnit);
-                                        if (isRecurring && household) {
-                                          try {
-                                            const check = await utils.tasks.checkNextOccurrence.fetch({
-                                              taskId: task.id,
-                                              householdId: household.householdId,
-                                            });
-                                            if (check.skippedCount > 0) {
-                                              setSkipConfirmData({
-                                                skippedCount: check.skippedCount,
-                                                skippedOccurrenceDates: check.skippedOccurrenceDates,
-                                                nextDate: check.nextDate,
-                                                pendingCompleteData: { comment: undefined, photoUrls: [], fileUrls: [] },
-                                              });
-                                              setSkipConfirmOpen(true);
-                                              return;
-                                            }
-                                          } catch {
-                                            // ignore, proceed normally
-                                          }
-                                        }
                                         setCompleteDialogOpen(true);
                                       }}
                                     >
@@ -2259,14 +2226,18 @@ export default function Calendar() {
       )}
 
       {/* Skip-confirmation dialog for recurring task completion */}
-      {skipConfirmOpen && skipConfirmData && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={() => setSkipConfirmOpen(false)}>
-          <div className="bg-background rounded-lg shadow-xl p-6 w-full max-w-md mx-4" onClick={(e) => e.stopPropagation()}>
-            <h3 className="text-lg font-semibold mb-2 flex items-center gap-2">
-              <span className="text-orange-500">⚠️</span>
+      {skipConfirmData && (
+        <Dialog open={skipConfirmOpen} onOpenChange={(open) => {
+          if (completeTaskMutation.isPending) return;
+          setSkipConfirmOpen(open);
+          if (!open) setSkipConfirmData(null);
+        }}>
+          <DialogContent className="max-w-md max-h-[85vh] overflow-y-auto">
+            <DialogHeader>
+            <DialogTitle>
               {t("calendar:skipConfirm.title", "Übersprungene Termine")}
-            </h3>
-            <p className="text-sm text-muted-foreground mb-3">
+            </DialogTitle>
+            <DialogDescription>
               {skipConfirmData.skippedCount === 1
                 ? t("calendar:skipConfirm.singleSkip", "Der nächste Termin ({{date}}) ist bereits als \"Auslassen\" markiert. Die Aufgabe wird zum übernächsten offenen Termin weitergeleitet.", {
                     date: skipConfirmData.skippedOccurrenceDates[0]
@@ -2275,7 +2246,8 @@ export default function Calendar() {
                     count: skipConfirmData.skippedCount
                   })
               }
-            </p>
+            </DialogDescription>
+            </DialogHeader>
             {skipConfirmData.skippedOccurrenceDates.length > 0 && (
               <div className="bg-muted/50 rounded-md p-3 mb-4">
                 <p className="text-xs font-medium text-muted-foreground mb-1">{t("calendar:skipConfirm.skippedDates", "Übersprungene Termine:")}</p>
@@ -2294,9 +2266,10 @@ export default function Calendar() {
                 </span>
               </p>
             )}
-            <div className="flex gap-2 justify-end">
+            <div className="flex flex-col sm:flex-row gap-2 justify-end">
               <Button
                 variant="outline"
+                disabled={completeTaskMutation.isPending}
                 onClick={() => {
                   setSkipConfirmOpen(false);
                   setSkipConfirmData(null);
@@ -2305,19 +2278,24 @@ export default function Calendar() {
                 {t("common:actions.cancel", "Abbrechen")}
               </Button>
               <Button
+                disabled={completeTaskMutation.isPending}
                 onClick={async () => {
-                  setSkipConfirmOpen(false);
-                  if (skipConfirmData.pendingCompleteData) {
-                    await doCompleteTask(skipConfirmData.pendingCompleteData);
+                  try {
+                    if (skipConfirmData.pendingCompleteData) {
+                      await doCompleteTask(skipConfirmData.pendingCompleteData);
+                    }
+                    setSkipConfirmOpen(false);
+                    setSkipConfirmData(null);
+                  } catch (error) {
+                    toast.error(error instanceof Error ? error.message : t("tasks:messages.completeError"));
                   }
-                  setSkipConfirmData(null);
                 }}
               >
                 {t("calendar:skipConfirm.confirm", "Trotzdem abschließen")}
               </Button>
             </div>
-          </div>
-        </div>
+          </DialogContent>
+        </Dialog>
       )}
 
       <BottomNav />

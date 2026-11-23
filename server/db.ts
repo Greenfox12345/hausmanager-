@@ -44,6 +44,7 @@ import {
   type InsertTaskRotationOccurrenceNote
 } from "../drizzle/schema";
 import { ENV } from './_core/env';
+import { getTransactionConnection } from "./dbTransactionContext";
 
 
 /**
@@ -90,6 +91,8 @@ export function dateToWallClockString(d: Date): string {
 let _db: ReturnType<typeof drizzle> | null = null;;
 
 export async function getDb() {
+  const transaction = getTransactionConnection();
+  if (transaction) return transaction;
   if (!_db && process.env.DATABASE_URL) {
     try {
       _db = drizzle(process.env.DATABASE_URL);

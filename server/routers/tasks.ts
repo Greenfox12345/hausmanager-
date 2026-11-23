@@ -78,6 +78,8 @@ import { wouldCreatePrerequisiteCycle, type TaskDependencyEdge } from "../../sha
 import { getTaskDueDateParts } from "../../shared/taskProposalApproval";
 import { isProjectRuntimeInputVariable } from "../../shared/projectVariableAvailability";
 import { buildVarValueMap, evaluateFormula, type PlanVariable } from "../../client/src/lib/varParser";
+import { taskBalanceEffortsSchema, prepareTaskBalanceEfforts, saveTaskBalanceEfforts, withTaskBalanceTransaction } from "../balanceTaskEfforts";
+import { afterTaskCommit } from "../dbTransactionContext";
 
 async function confirmRuntimeTaskVariableInputs(task: any, householdId: number, memberId: number): Promise<string[]> {
   const projectId = Array.isArray(task.projectIds) ? task.projectIds[0] : undefined;
@@ -1034,6 +1036,7 @@ export const tasksRouter = router({
         taskId: z.number(),
         householdId: z.number(),
         memberId: z.number(),
+        balanceEfforts: taskBalanceEffortsSchema,
         comment: z.string().optional(),
         photoUrls: z.array(z.object({ url: z.string(), filename: z.string() })).optional(),
         fileUrls: z.array(z.object({ url: z.string(), filename: z.string() })).optional(),
@@ -1047,7 +1050,7 @@ export const tasksRouter = router({
         })).optional(),
       })
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input }) => withTaskBalanceTransaction(Boolean(input.balanceEfforts?.length), async () => {
       console.log('[completeTask] Starting for taskId:', input.taskId);
       const tasksList = await getTasks(input.householdId);
       const task = tasksList.find(t => t.id === input.taskId);
@@ -1057,6 +1060,10 @@ export const tasksRouter = router({
       }
       assertDirectTaskPermission(task, input.memberId);
 
+      const preparedBalanceEfforts = await prepareTaskBalanceEfforts({
+        householdId: input.householdId, memberId: input.memberId, task,
+        sourceType: "task", comment: input.comment, efforts: input.balanceEfforts,
+      });
       // Einheitliche Definition mit dem Checkbox-Abschluss verwenden.
       const isRecurring = isTaskRecurring(task);
       console.log('[completeTask] Task found:', { id: task.id, name: task.name, frequency: task.frequency, repeatInterval: task.repeatInterval, repeatUnit: task.repeatUnit, isRecurring });
@@ -1272,7 +1279,7 @@ export const tasksRouter = router({
           items: occurrenceDetails.items,
         };
       }
-      await createActivityLog({
+      const completionActivityId = await createActivityLog({
         householdId: input.householdId,
         memberId: input.memberId,
         activityType: "task",
@@ -1281,10 +1288,13 @@ export const tasksRouter = router({
         relatedItemId: input.taskId,
         comment: input.comment,
         photoUrls: input.photoUrls,
+        fileUrls: input.fileUrls,
         metadata: metadataObj,
       });
+      await saveTaskBalanceEfforts(preparedBalanceEfforts, completionActivityId, completeLang);
 
-      // ===== 7. Send notification (non-fatal) =====
+      // Benachrichtigung erst nach erfolgreicher gemeinsamer Speicherung senden.
+      await afterTaskCommit(async () => {
       try {
         if (task.createdBy && task.createdBy !== input.memberId) {
           const members = await getHouseholdMembers(input.householdId);
@@ -1304,6 +1314,8 @@ export const tasksRouter = router({
       } catch (notifError) {
         console.error('[completeTask] Notification error (non-fatal):', notifError);
       }
+
+      });
 
       // Process linked shopping items
       const { getLinkedShoppingItems, deleteShoppingItem, addInventoryItem } = await import("../db");
@@ -1334,7 +1346,7 @@ export const tasksRouter = router({
       }
 
       return { success: true, isRecurring: !!isRecurring, nextDueDate: nextDueDate?.toISOString() };
-    }),
+    })),
 
   // Add milestone (intermediate goal)
   addMilestone: publicProcedure
@@ -1343,12 +1355,13 @@ export const tasksRouter = router({
         taskId: z.number(),
         householdId: z.number(),
         memberId: z.number(),
+        balanceEfforts: taskBalanceEffortsSchema,
         comment: z.string().optional(),
         photoUrls: z.array(z.object({ url: z.string(), filename: z.string() })).optional(),
         fileUrls: z.array(z.object({ url: z.string(), filename: z.string() })).optional(),
       })
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input }) => withTaskBalanceTransaction(Boolean(input.balanceEfforts?.length), async () => {
       const tasksList = await getTasks(input.householdId);
       const task = tasksList.find(t => t.id === input.taskId);
 
@@ -1357,6 +1370,10 @@ export const tasksRouter = router({
       }
       assertDirectTaskPermission(task, input.memberId);
 
+      const preparedBalanceEfforts = await prepareTaskBalanceEfforts({
+        householdId: input.householdId, memberId: input.memberId, task,
+        sourceType: "milestone", comment: input.comment, efforts: input.balanceEfforts,
+      });
       // Build detailed milestone description (multilingual)
       const milestoneLang = await getHouseholdLang(input.householdId);
       const milestoneLabel = milestoneLang === "en" ? "Progress"
@@ -1382,7 +1399,7 @@ export const tasksRouter = router({
         descParts.push(fileLabel);
       }
 
-      await createActivityLog({
+      const milestoneActivityId = await createActivityLog({
         householdId: input.householdId,
         memberId: input.memberId,
         activityType: "task",
@@ -1399,9 +1416,10 @@ export const tasksRouter = router({
           fileCount: input.fileUrls?.length ?? 0,
         },
       });
+      await saveTaskBalanceEfforts(preparedBalanceEfforts, milestoneActivityId, milestoneLang);
 
       return { success: true };
-    }),
+    })),
 
   // Send reminder
   sendReminder: publicProcedure

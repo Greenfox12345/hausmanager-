@@ -3727,6 +3727,7 @@ export function TaskDetailDialog({ task, open, onOpenChange, members, onTaskUpda
                 householdId: household.householdId,
                 memberId: member.memberId,
                 comment: data.comment,
+                balanceEfforts: data.balanceEfforts,
                 photoUrls: data.photoUrls,
                 fileUrls: data.fileUrls,
                 shoppingItemsToInventory: data.shoppingItemsToInventory,
@@ -3758,6 +3759,7 @@ export function TaskDetailDialog({ task, open, onOpenChange, members, onTaskUpda
             } catch (error: any) {
               console.error('[TaskDetailDialog] completeTask error:', error);
               toast.error(error.message || t("messages.completeError"));
+              throw error; // Der Abschlussdialog darf einen fehlgeschlagenen Abschluss nicht als Erfolg behandeln.
             }
           }}
         />
@@ -3777,6 +3779,7 @@ export function TaskDetailDialog({ task, open, onOpenChange, members, onTaskUpda
               householdId: household.householdId,
               memberId: member.memberId,
               comment: data.comment,
+              balanceEfforts: data.balanceEfforts,
               photoUrls: data.photoUrls,
               fileUrls: data.fileUrls,
             });

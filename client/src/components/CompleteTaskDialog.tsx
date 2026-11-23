@@ -20,6 +20,7 @@ import { Input } from "@/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { trpc } from "@/lib/trpc";
 import { useCompatAuth } from "@/hooks/useCompatAuth";
+import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
 import { TaskVariableInputDialog } from "@/components/TaskVariableInputDialog";
 import { getMissingTaskVariableInputNames } from "../../../shared/taskVariableInputs";
@@ -62,6 +63,7 @@ interface CompleteTaskDialogProps {
   taskId?: number;
   linkedShoppingItems?: any[];
   onComplete: (data: { 
+    balanceEfforts?: BalanceEffortDraft[];
     comment?: string; 
     photoUrls: {url: string, filename: string}[]; 
     fileUrls?: {url: string, filename: string}[];
@@ -73,8 +75,10 @@ interface CompleteTaskDialogProps {
       ownershipType: "personal" | "household";
       ownerIds?: number[];
     }[];
-  }) => Promise<void>;
+  }) => Promise<void | boolean>;
 }
+
+export type TaskCompletionData = Parameters<CompleteTaskDialogProps["onComplete"]>[0];
 
 const CompleteTaskDialogComponent = function CompleteTaskDialog({
   open,
@@ -84,18 +88,20 @@ const CompleteTaskDialogComponent = function CompleteTaskDialog({
   linkedShoppingItems = [],
   onComplete,
 }: CompleteTaskDialogProps) {
-  const { t } = useTranslation(["tasks", "common"]);
+  const { t } = useTranslation(["tasks", "common", "balance"]);
   const [comment, setComment] = useState("");
   const [photos, setPhotos] = useState<{url: string, filename: string}[]>([]);
   const [files, setFiles] = useState<{url: string, filename: string}[]>([]);
   const [balanceEfforts, setBalanceEfforts] = useState<BalanceEffortDraft[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
+  const submitInFlightRef = useRef(false);
   const [showVariableInputDialog, setShowVariableInputDialog] = useState(false);
   const prevOpenRef = useRef(open);
   
   const { household, member } = useCompatAuth();
-  const createBalanceEntryMutation = trpc.balance.create.useMutation();
+  const utils = trpc.useUtils();
+  const [balanceValid, setBalanceValid] = useState(true);
   const configuredVariableNames = Array.isArray(task?.variableInputNames) ? task.variableInputNames : [];
   const { data: documentedVariableInputs = [] } = trpc.tasks.listVariableInputs.useQuery(
     { householdId: household?.householdId ?? 0, taskId: task?.id ?? 0 },
@@ -158,12 +164,14 @@ const CompleteTaskDialogComponent = function CompleteTaskDialog({
       setSelectedItems(new Set());
       setExpandedItems(new Set());
       setInventoryData({});
+      setBalanceEfforts([]);
+      setBalanceValid(true);
     }
     prevOpenRef.current = open;
   }, [open]);
 
   const handleSubmit = async () => {
-    if (!task) return;
+    if (!task || isSubmitting || submitInFlightRef.current || isUploading || !balanceValid) return;
 
     if (missingVariableNames.length > 0) {
       return;
@@ -180,6 +188,7 @@ const CompleteTaskDialogComponent = function CompleteTaskDialog({
       return;
     }
 
+    submitInFlightRef.current = true;
     setIsSubmitting(true);
     try {
       // Build shopping items to inventory array
@@ -188,26 +197,16 @@ const CompleteTaskDialogComponent = function CompleteTaskDialog({
         ...inventoryData[itemId],
       }));
 
-      await onComplete({
+      const completed = await onComplete({
+        balanceEfforts,
         comment: comment.trim() || undefined,
         photoUrls: photos,
         fileUrls: files,
         shoppingItemsToInventory: shoppingItemsToInventory.length > 0 ? shoppingItemsToInventory : undefined,
       });
-      if (household?.householdId && member?.memberId) {
-        await Promise.all(balanceEfforts.map((effort) => createBalanceEntryMutation.mutateAsync({
-          householdId: household.householdId,
-          recordedByMemberId: member.memberId,
-          memberId: effort.memberId,
-          entryType: effort.entryType,
-          amount: effort.amount,
-          minutes: effort.minutes,
-          description: effort.description,
-          sourceType: "task",
-          sourceId: taskId ?? task.id,
-          sourceLabel: task.name,
-        })));
-      }
+
+      if (completed === false) return;
+      await Promise.all([utils.balance.invalidate(), utils.activities.invalidate()]);
       // Reset form
       setComment("");
       setPhotos([]);
@@ -218,8 +217,10 @@ const CompleteTaskDialogComponent = function CompleteTaskDialog({
       setInventoryData({});
       onOpenChange(false);
     } catch (error) {
-      console.error("Error completing task:", error);
+      console.error("Fehler beim Aufgabenabschluss:", error);
+      toast.error(error instanceof Error ? error.message : t("tasks:messages.completeError"));
     } finally {
+      submitInFlightRef.current = false;
       setIsSubmitting(false);
     }
   };
@@ -235,7 +236,7 @@ const CompleteTaskDialogComponent = function CompleteTaskDialog({
 
   // Prevent closing dialog while uploading
   const handleOpenChange = (newOpen: boolean) => {
-    if (!newOpen && isUploading) {
+    if (!newOpen && (isUploading || isSubmitting)) {
       console.log('[CompleteTaskDialog] Prevented closing during upload');
       return;
     }
@@ -339,6 +340,9 @@ const CompleteTaskDialogComponent = function CompleteTaskDialog({
               memberId={member.memberId}
               defaultDescription={task.name}
               onChange={setBalanceEfforts}
+              onValidityChange={setBalanceValid}
+              initialExpenseRow
+              disabled={isSubmitting}
             />
           )}
 
@@ -716,12 +720,12 @@ const CompleteTaskDialogComponent = function CompleteTaskDialog({
         })()}
 
         <DialogFooter>
-          <Button variant="outline" onClick={handleCancel} disabled={isSubmitting}>
+          <Button variant="outline" onClick={handleCancel} disabled={isSubmitting || isUploading}>
             {t("common:actions.cancel")}
           </Button>
           <Button 
             onClick={handleSubmit} 
-            disabled={isSubmitting || isUploading || missingVariableNames.length > 0 || (() => {
+            disabled={isSubmitting || isUploading || !balanceValid || missingVariableNames.length > 0 || (() => {
               const invalidItems = Array.from(selectedItems).filter(itemId => {
                 const data = inventoryData[itemId];
                 return !data || !data.categoryId || data.categoryId === 0;

@@ -88,6 +88,11 @@ export const balanceEntries = mysqlTable("balance_entries", {
   description: text("description").notNull(),
   sourceType: mysqlEnum("sourceType", ["manual", "task", "milestone", "shopping"]).default("manual").notNull(),
   sourceId: int("sourceId"),
+  /** Momentaufnahme der Aufgabe; bleibt auch nach Umbenennen oder Löschen erhalten. */
+  sourceLabel: varchar("sourceLabel", { length: 1000 }),
+  /** Kommentar des zugehörigen Abschlusses bzw. Zwischenziels. */
+  completionComment: text("completionComment"),
+  sourceActivityId: int("sourceActivityId"),
   occurredAt: datetime("occurredAt").notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),

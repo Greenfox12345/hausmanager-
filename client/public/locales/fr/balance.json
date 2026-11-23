@@ -58,5 +58,14 @@
   "settlementNoPayments": "Aucun paiement n’a encore été enregistré. Le temps de travail n’est volontairement pas converti en euros.",
   "settlementAlreadyBalanced": "Les paiements enregistrés sont déjà équilibrés.",
   "settlementFromTo": "{{payer}} paie {{recipient}}",
-  "settlementClose": "Fermer"
+  "settlementClose": "Fermer",
+  "completionExpenses": "Dépenses pour le bilan (facultatif)",
+  "completionExpensesHint": "Indiquez le montant, la personne et le motif. La tâche et le commentaire de fin seront aussi enregistrés. La première ligne vide peut rester vide ; vous pouvez ajouter des dépenses ou du temps de travail.",
+  "effortType": "Type de contribution",
+  "incompleteEfforts": "Complétez ou supprimez les contributions commencées : une personne active, un motif et un montant de 0,01 à 9 999 999 euros ou de 1 à 1 440 minutes entières.",
+  "completionComment": "Commentaire de fin de tâche",
+  "milestoneComment": "Commentaire de l’objectif intermédiaire",
+  "openTask": "Ouvrir la tâche",
+  "openCompletionHistory": "Ouvrir la fin de tâche ou l’objectif intermédiaire associé dans l’historique",
+  "taskUnavailable": "La tâche liée n’est plus disponible ou n’appartient pas à ce foyer."
 }

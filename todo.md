@@ -3963,3 +3963,8 @@
 - [x] Einen Button in der Bilanz ergänzen, der aus den erfassten Zahlungen faire Ausgleichszahlungen vorschlägt, ohne Einträge oder Überweisungen automatisch vorzunehmen
 - [x] Ausgleichsvorschläge für zwei oder mehr aktive Haushaltsmitglieder testbar berechnen und im mobil bedienbaren Dialog darstellen
 - [x] Neue Bilanztexte in Deutsch, Englisch, Spanisch, Französisch, Türkisch, Chinesisch und Arabisch ergänzen und prüfen
+
+## Aufgabenaufwände mit Abschlusskontext in der Bilanz (2026-11-23)
+- [x] Ausgabenfelder im Aufgabenabschluss und Zwischenzieldialog sichtbar und mobil bedienbar anbieten; unvollständige Eingaben nicht stillschweigend verwerfen
+- [x] Aufgabe, Abschluss-/Zwischenzielkommentar und Zeitpunkt dauerhaft zum Bilanzposten speichern und in der Bilanz mit Aufgabenlink anzeigen
+- [x] Speicherablauf und Cache-Aktualisierung prüfen; neue Texte in sieben Sprachen und automatisierte Tests ergänzen

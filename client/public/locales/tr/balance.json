@@ -58,5 +58,14 @@
   "settlementNoPayments": "Henüz ödeme kaydedilmedi. Çalışma süresi bilinçli olarak euroya çevrilmez.",
   "settlementAlreadyBalanced": "Kaydedilen ödemeler zaten dengeli.",
   "settlementFromTo": "{{payer}}, {{recipient}} kişisine ödeme yapar",
-  "settlementClose": "Kapat"
+  "settlementClose": "Kapat",
+  "completionExpenses": "Bilanço için giderler (isteğe bağlı)",
+  "completionExpensesHint": "Tutarı, kişiyi ve amacı girin. Görev ve tamamlama yorumu da kaydedilir. İlk boş satırı boş bırakabilirsiniz; başka giderler veya çalışma süresi ekleyebilirsiniz.",
+  "effortType": "Katkı türü",
+  "incompleteEfforts": "Başlanan katkıları tamamlayın veya kaldırın: etkin bir kişi, amaç ve 0,01 ile 9.999.999 avro arasında tutar ya da 1 ile 1.440 arasında tam dakika.",
+  "completionComment": "Görev tamamlama yorumu",
+  "milestoneComment": "Ara hedef yorumu",
+  "openTask": "Görevi aç",
+  "openCompletionHistory": "İlgili tamamlamayı veya ara hedefi geçmişte aç",
+  "taskUnavailable": "Bağlantılı görev artık mevcut değil veya bu haneye ait değil."
 }

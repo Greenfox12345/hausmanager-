@@ -58,5 +58,14 @@
   "settlementNoPayments": "Es sind noch keine Geldzahlungen erfasst. Arbeitszeit wird bewusst nicht in Euro umgerechnet.",
   "settlementAlreadyBalanced": "Die erfassten Zahlungen sind bereits ausgeglichen.",
   "settlementFromTo": "{{payer}} zahlt an {{recipient}}",
-  "settlementClose": "Schließen"
+  "settlementClose": "Schließen",
+  "completionExpenses": "Ausgaben für die Bilanz (optional)",
+  "completionExpensesHint": "Betrag, Person und Zweck eintragen. Aufgabe und Abschlusskommentar werden mitgespeichert. Eine leere erste Zeile kann frei bleiben; weitere Ausgaben oder Arbeitszeiten lassen sich hinzufügen.",
+  "effortType": "Art des Aufwands",
+  "incompleteEfforts": "Bitte angefangene Aufwände vollständig ausfüllen oder entfernen: aktive Person, Zweck und ein Betrag von 0,01 bis 9.999.999 Euro bzw. 1 bis 1.440 volle Minuten.",
+  "completionComment": "Kommentar beim Aufgabenabschluss",
+  "milestoneComment": "Kommentar zum Zwischenziel",
+  "openTask": "Aufgabe öffnen",
+  "openCompletionHistory": "Zugehörigen Abschluss oder Zwischenziel im Verlauf öffnen",
+  "taskUnavailable": "Die verlinkte Aufgabe ist nicht mehr verfügbar oder gehört nicht zu diesem Haushalt."
 }

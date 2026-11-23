@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useLocation } from "wouter";
+import { Link, useLocation } from "wouter";
 import { useTranslation } from "react-i18next";
 import { format } from "date-fns";
 import { ArrowLeft, Banknote, BriefcaseBusiness, ChevronLeft, HandCoins, History as HistoryIcon, Pencil, Plus, Trash2, Users } from "lucide-react";
@@ -17,6 +17,7 @@ import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import { canModifyBalanceEntry } from "../../../shared/balanceRules";
 import { getValidBalanceEfforts, type BalanceEffortDraftInput } from "../../../shared/balanceEffortDrafts";
+import { getBalanceTaskLink } from "../../../shared/balanceTaskContext";
 import { getDateFnsLocaleSync } from "@/lib/i18n";
 import { BalanceEffortFields } from "@/components/BalanceEffortFields";
 
@@ -69,6 +70,7 @@ export default function Balance() {
     await Promise.all([
       utils.balance.list.invalidate({ householdId, memberId }),
       utils.balance.summary.invalidate({ householdId, memberId }),
+      utils.balance.settlementSuggestions.invalidate({ householdId, memberId }),
     ]);
   };
   const createMutation = trpc.balance.create.useMutation();
@@ -203,7 +205,53 @@ export default function Balance() {
           <CardContent className="space-y-3">
             {entries.length === 0 ? <p className="text-sm text-muted-foreground py-4">{t("balance:noEntries")}</p> : entries.map((entry: any) => {
               const canEdit = entry.recordedByMemberId === memberId && canModifyBalanceEntry(entry.createdAt);
-              return <div key={entry.id} className="flex gap-3 py-3 border-b last:border-0"><div className={`mt-0.5 h-9 w-9 rounded-full grid place-items-center ${entry.entryType === "payment" ? "bg-emerald-100 text-emerald-700" : "bg-sky-100 text-sky-700"}`}>{entry.entryType === "payment" ? <Banknote className="h-4 w-4" /> : <BriefcaseBusiness className="h-4 w-4" />}</div><div className="min-w-0 flex-1"><div className="flex flex-wrap justify-between gap-2"><p className="font-medium">{entry.memberName}</p><p className="font-semibold">{entry.entryType === "payment" ? Number(entry.amount).toLocaleString(i18n.language, { style: "currency", currency: "EUR" }) : minutesLabel(Number(entry.minutes))}</p></div><p className="text-sm mt-0.5">{entry.description}</p><p className="text-xs text-muted-foreground mt-1">{format(new Date(entry.occurredAt), "d. MMMM yyyy", { locale: dateFnsLocale })}{entry.sourceType !== "manual" ? ` · ${t(`balance:${entry.sourceType}`)}` : ""}</p></div><div className="flex flex-col gap-1">{entry.historyActivityId && <Button variant="ghost" size="icon" onClick={() => setLocation(`/history?activityId=${entry.historyActivityId}`)} aria-label={t("balance:viewHistory")}><HistoryIcon className="h-4 w-4" /></Button>}{canEdit && <><Button variant="ghost" size="icon" onClick={() => openEdit(entry)} aria-label={t("balance:edit")}><Pencil className="h-4 w-4" /></Button><Button variant="ghost" size="icon" className="text-destructive hover:text-destructive" onClick={() => window.confirm(t("balance:deleteConfirm")) && deleteMutation.mutate({ householdId, entryId: entry.id, editorMemberId: memberId })} aria-label={t("common:delete")}><Trash2 className="h-4 w-4" /></Button></>}</div></div>;
+              const taskLink = getBalanceTaskLink(entry);
+              const isTaskEntry = entry.sourceType === "task" || entry.sourceType === "milestone";
+              const completionHistoryLink = isTaskEntry && Number.isInteger(entry.sourceActivityId) && entry.sourceActivityId > 0
+                ? `/history?activityId=${entry.sourceActivityId}`
+                : null;
+              return (
+                <div key={entry.id} className="flex gap-3 py-3 border-b last:border-0">
+                  <div className={`mt-0.5 h-9 w-9 rounded-full grid place-items-center ${entry.entryType === "payment" ? "bg-emerald-100 text-emerald-700" : "bg-sky-100 text-sky-700"}`}>
+                    {entry.entryType === "payment" ? <Banknote className="h-4 w-4" /> : <BriefcaseBusiness className="h-4 w-4" />}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap justify-between gap-2">
+                      <p className="font-medium">{entry.memberName}</p>
+                      <p className="font-semibold">{entry.entryType === "payment" ? Number(entry.amount).toLocaleString(i18n.language, { style: "currency", currency: "EUR" }) : minutesLabel(Number(entry.minutes))}</p>
+                    </div>
+                    <p className="text-sm mt-0.5">{entry.description}</p>
+                    {/* Aufgabenname und Kommentar stammen vom konkreten Abschluss, nicht vom Aufwandszweck. */}
+                    {isTaskEntry && (entry.sourceLabel || taskLink) && (
+                      <p className="text-sm mt-1 break-words">
+                        <span className="font-medium">{t("balance:task")}:</span>{" "}
+                        {taskLink ? (
+                          <Link href={taskLink} title={t("balance:openTask")} className="text-primary underline underline-offset-2 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                            {entry.sourceLabel || t("balance:openTask")}
+                          </Link>
+                        ) : entry.sourceLabel}
+                      </p>
+                    )}
+                    {isTaskEntry && entry.completionComment?.trim() && (
+                      <p className="text-sm mt-1 whitespace-pre-wrap break-words">
+                        <span className="font-medium">{t(entry.sourceType === "milestone" ? "balance:milestoneComment" : "balance:completionComment")}:</span>{" "}
+                        {entry.completionComment}
+                      </p>
+                    )}
+                    {completionHistoryLink && (
+                      <Link href={completionHistoryLink} className="mt-1 inline-flex items-center gap-1 text-xs text-primary underline underline-offset-2 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                        <HistoryIcon className="h-3.5 w-3.5" aria-hidden="true" />{t("balance:openCompletionHistory")}
+                      </Link>
+                    )}
+                    <p className="text-xs text-muted-foreground mt-1">{format(new Date(entry.occurredAt), "d. MMMM yyyy", { locale: dateFnsLocale })}{entry.sourceType !== "manual" ? ` · ${t(`balance:${entry.sourceType}`)}` : ""}</p>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    {/* Der Bilanz-Verlauf bleibt unabhängig vom Abschluss-Verlauf erreichbar. */}
+                    {entry.historyActivityId && <Button variant="ghost" size="icon" onClick={() => setLocation(`/history?activityId=${entry.historyActivityId}`)} aria-label={t("balance:viewHistory")}><HistoryIcon className="h-4 w-4" /></Button>}
+                    {canEdit && <><Button variant="ghost" size="icon" onClick={() => openEdit(entry)} aria-label={t("balance:edit")}><Pencil className="h-4 w-4" /></Button><Button variant="ghost" size="icon" className="text-destructive hover:text-destructive" onClick={() => window.confirm(t("balance:deleteConfirm")) && deleteMutation.mutate({ householdId, entryId: entry.id, editorMemberId: memberId })} aria-label={t("common:delete")}><Trash2 className="h-4 w-4" /></Button></>}
+                  </div>
+                </div>
+              );
             })}
           </CardContent>
         </Card>

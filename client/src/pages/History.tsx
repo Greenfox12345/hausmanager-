@@ -1,6 +1,6 @@
 import { formatBorrowDate } from "@/lib/utils";
 import { useEffect, useState } from "react";
-import { useLocation, useSearch } from "wouter";
+import { Link, useLocation, useSearch } from "wouter";
 import { useTranslation } from "react-i18next";
 import { useCompatAuth } from "@/hooks/useCompatAuth";
 import { trpc } from "@/lib/trpc";
@@ -27,6 +27,7 @@ import { format } from "date-fns";
 import { getDateFnsLocaleSync } from "@/lib/i18n";
 import { formatTaskHistoryValue, getHistoryChangeValue } from "@/lib/activityHistoryDisplay";
 import { formatQuantityDisplay } from "../../../shared/quantityDisplay";
+import { getBalanceTaskLink } from "../../../shared/balanceTaskContext";
 import { BottomNav } from "@/components/BottomNav";
 
 export default function History() {
@@ -428,6 +429,11 @@ export default function History() {
                         {activity.action.startsWith("balance_entry_") && (activity.metadata as any)?.balance && (() => {
                           const balance = (activity.metadata as any).balance;
                           const minutes = Number(balance.minutes ?? 0);
+                          const taskLink = getBalanceTaskLink(balance);
+                          const isTaskEntry = balance.sourceType === "task" || balance.sourceType === "milestone";
+                          const completionHistoryLink = isTaskEntry && Number.isInteger(balance.sourceActivityId) && balance.sourceActivityId > 0
+                            ? `/history?activityId=${balance.sourceActivityId}`
+                            : null;
                           const value = balance.entryType === "payment"
                             ? Number(balance.amount ?? 0).toLocaleString(i18n.language, { style: "currency", currency: "EUR" })
                             : `${Math.floor(minutes / 60) > 0 ? `${Math.floor(minutes / 60)} ${t("balance:hours")} ` : ""}${minutes % 60} ${t("balance:minutes")}`;
@@ -435,7 +441,15 @@ export default function History() {
                             <div><span className="font-semibold">{t("balance:person")}:</span> {balance.memberName}</div>
                             <div><span className="font-semibold">{balance.entryType === "payment" ? t("balance:payment") : t("balance:work")}:</span> {value}</div>
                             <div><span className="font-semibold">{t("balance:purpose")}:</span> {balance.description}</div>
-                            <div><span className="font-semibold">{t("balance:source")}:</span> {t(`balance:${balance.sourceType}`)}{balance.sourceLabel ? ` · ${balance.sourceLabel}` : ""}</div>
+                            {/* Auch nach Ändern oder Löschen des Postens bleibt dessen Abschlusskontext sichtbar. */}
+                            <div className="break-words">
+                              <span className="font-semibold">{t("balance:source")}:</span> {t(`balance:${balance.sourceType}`)}
+                              {taskLink ? <>{" · "}<Link href={taskLink} title={t("balance:openTask")} className="text-primary underline underline-offset-2 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{balance.sourceLabel || t("balance:openTask")}</Link></> : balance.sourceLabel ? ` · ${balance.sourceLabel}` : ""}
+                            </div>
+                            {isTaskEntry && typeof balance.completionComment === "string" && balance.completionComment.trim() && (
+                              <div className="whitespace-pre-wrap break-words"><span className="font-semibold">{t(balance.sourceType === "milestone" ? "balance:milestoneComment" : "balance:completionComment")}:</span>{" "}{balance.completionComment}</div>
+                            )}
+                            {completionHistoryLink && <Link href={completionHistoryLink} className="inline-flex items-center gap-1 text-primary underline underline-offset-2 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><HistoryIcon className="h-3.5 w-3.5" aria-hidden="true" />{t("balance:openCompletionHistory")}</Link>}
                             {Array.isArray(balance.sourceItems) && balance.sourceItems.length > 0 && <div><span className="font-semibold">{t("balance:items")}:</span> {balance.sourceItems.map((item: { name: string; quantity?: string | null }) => `${item.name}${item.quantity ? ` (${item.quantity})` : ""}`).join(", ")}</div>}
                           </div>;
                         })()}

@@ -1,3 +1,5 @@
+import type { TaskCompletionData } from "@/components/CompleteTaskDialog";
+import type { BalanceEffortDraftInput } from "../../../shared/balanceEffortDrafts";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { useLocation } from "wouter";
 import { useCompatAuth } from "@/hooks/useCompatAuth";
@@ -33,7 +35,7 @@ import { TaskVariableInputDialog } from "@/components/TaskVariableInputDialog";
 import { isProjectRuntimeInputVariable } from "../../../shared/projectVariableAvailability";
 
 export default function Tasks() {
-  const { t } = useTranslation(["tasks", "common"]);
+  const { t } = useTranslation(["tasks", "common", "balance"]);
   const [, setLocation] = useLocation();
   const { household, member, isAuthenticated } = useCompatAuth();
   
@@ -167,16 +169,17 @@ export default function Tasks() {
   
   // Open task detail dialog if taskId is in URL
   useEffect(() => {
-    if (taskIdFromUrl && tasks.length > 0 && !isLoading) {
-      const task = tasks.find(t => t.id === parseInt(taskIdFromUrl));
+    if (taskIdFromUrl && household && !isLoading) {
+      const linkedTaskId = Number(taskIdFromUrl);
+      const task = Number.isInteger(linkedTaskId) && linkedTaskId > 0 ? tasks.find(t => t.id === linkedTaskId) : undefined;
       if (task) {
         setSelectedTask(task);
         setDetailDialogOpen(true);
-        // Clear URL parameter after opening
-        window.history.replaceState({}, '', '/tasks');
-      }
+      } else toast.error(t("balance:taskUnavailable"));
+      // Auch erledigte Aufgaben kommen aus der ungefilterten Aufgabenabfrage.
+      window.history.replaceState({}, '', '/tasks');
     }
-  }, [taskIdFromUrl, tasks, isLoading]);
+  }, [taskIdFromUrl, tasks, isLoading, household, t]);
 
   const { data: members = [] } = trpc.household.getHouseholdMembers.useQuery(
     { householdId: household?.householdId ?? 0 },
@@ -518,24 +521,28 @@ export default function Tasks() {
     }
   };
 
-  const handleCompleteTask = async (data: { comment?: string; photoUrls: {url: string, filename: string}[]; fileUrls?: {url: string, filename: string}[] }) => {
+  const handleCompleteTask = async (data: TaskCompletionData) => {
     if (!selectedTask || !household || !member) return;
     await completeTaskMutation.mutateAsync({
       taskId: selectedTask.id,
       householdId: household.householdId,
       memberId: member.memberId,
       comment: data.comment,
+      balanceEfforts: data.balanceEfforts,
       photoUrls: data.photoUrls,
+      fileUrls: data.fileUrls,
+      shoppingItemsToInventory: data.shoppingItemsToInventory,
     });
   };
 
-  const handleAddMilestone = async (data: { comment?: string; photoUrls: {url: string, filename: string}[]; fileUrls?: {url: string, filename: string}[] }) => {
+  const handleAddMilestone = async (data: { balanceEfforts?: BalanceEffortDraftInput[]; comment?: string; photoUrls: {url: string, filename: string}[]; fileUrls?: {url: string, filename: string}[] }) => {
     if (!selectedTask || !household || !member) return;
     await milestoneMutation.mutateAsync({
       taskId: selectedTask.id,
       householdId: household.householdId,
       memberId: member.memberId,
       comment: data.comment,
+      balanceEfforts: data.balanceEfforts,
       photoUrls: data.photoUrls,
       fileUrls: data.fileUrls,
     });

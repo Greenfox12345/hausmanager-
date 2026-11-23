@@ -58,5 +58,14 @@
   "settlementNoPayments": "No payments have been recorded yet. Work time is deliberately not converted into euros.",
   "settlementAlreadyBalanced": "The recorded payments are already balanced.",
   "settlementFromTo": "{{payer}} pays {{recipient}}",
-  "settlementClose": "Close"
+  "settlementClose": "Close",
+  "completionExpenses": "Expenses for the balance (optional)",
+  "completionExpensesHint": "Enter an amount, person and purpose. The task and completion comment are saved together. The first empty row may be left blank; add further expenses or work time as needed.",
+  "effortType": "Type of effort",
+  "incompleteEfforts": "Complete or remove started entries: an active person, a purpose and an amount from €0.01 to €9,999,999 or 1 to 1,440 whole minutes.",
+  "completionComment": "Task completion comment",
+  "milestoneComment": "Milestone comment",
+  "openTask": "Open task",
+  "openCompletionHistory": "Open the related completion or milestone in history",
+  "taskUnavailable": "The linked task is no longer available or does not belong to this household."
 }

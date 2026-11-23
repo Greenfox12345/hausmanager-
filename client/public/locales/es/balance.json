@@ -58,5 +58,14 @@
   "settlementNoPayments": "Aún no se han registrado pagos. El tiempo de trabajo no se convierte automáticamente en euros.",
   "settlementAlreadyBalanced": "Los pagos registrados ya están equilibrados.",
   "settlementFromTo": "{{payer}} paga a {{recipient}}",
-  "settlementClose": "Cerrar"
+  "settlementClose": "Cerrar",
+  "completionExpenses": "Gastos para el balance (opcional)",
+  "completionExpensesHint": "Introduce el importe, la persona y el motivo. Se guardarán también la tarea y el comentario de finalización. La primera fila vacía puede dejarse en blanco; puedes añadir más gastos o tiempo de trabajo.",
+  "effortType": "Tipo de aportación",
+  "incompleteEfforts": "Completa o elimina las aportaciones iniciadas: una persona activa, un motivo y un importe de 0,01 a 9.999.999 euros o de 1 a 1.440 minutos enteros.",
+  "completionComment": "Comentario al finalizar la tarea",
+  "milestoneComment": "Comentario del objetivo intermedio",
+  "openTask": "Abrir tarea",
+  "openCompletionHistory": "Abrir la finalización o el objetivo intermedio relacionado en el historial",
+  "taskUnavailable": "La tarea enlazada ya no está disponible o no pertenece a este hogar."
 }

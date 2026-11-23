@@ -58,5 +58,14 @@
   "settlementNoPayments": "尚未记录付款。工作时间不会被自动换算为欧元。",
   "settlementAlreadyBalanced": "已记录的付款已经平衡。",
   "settlementFromTo": "{{payer}} 向 {{recipient}} 支付",
-  "settlementClose": "关闭"
+  "settlementClose": "关闭",
+  "completionExpenses": "记入收支记录的费用（可选）",
+  "completionExpensesHint": "填写金额、人员和用途。任务及完成备注也会一并保存。第一行可留空；也可添加更多费用或工作时间。",
+  "effortType": "投入类型",
+  "incompleteEfforts": "请完整填写或删除已开始填写的记录：选择有效成员、填写用途，金额应为0.01至9,999,999欧元，或填写1至1,440的整数分钟。",
+  "completionComment": "任务完成备注",
+  "milestoneComment": "阶段目标备注",
+  "openTask": "打开任务",
+  "openCompletionHistory": "在历史记录中打开相关的任务完成或阶段目标",
+  "taskUnavailable": "关联任务已不可用或不属于此家庭。"
 }
