@@ -128,7 +128,9 @@
     "completing": "Completing...",
     "complete": "Complete",
     "description": "Complete shopping",
-    "inventorySummary": "Inventory summary"
+    "inventorySummary": "Inventory summary",
+    "copiedDetailsNotice": "The shopping details were copied to the inventory. Please review them or remove them if needed.",
+    "clearCopiedDetails": "Remove copied details from the inventory"
   },
   "completeShoppingDialog": {
     "title": "Complete Shopping",

@@ -14,7 +14,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { PhotoUpload } from "./PhotoUpload";
 import { BalanceEffortFields, type BalanceEffortDraft } from "./BalanceEffortFields";
 import { QuickCategoryCreate } from "./QuickCategoryCreate";
-import { Loader2, ChevronDown, ChevronRight, Package } from "lucide-react";
+import { Loader2, ChevronDown, ChevronRight, Package, TriangleAlert, Trash2 } from "lucide-react";
 import { QuantityInput, formatQuantityWithUnit, type UnitOption } from "@/components/QuantityInput";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -22,22 +22,12 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { trpc } from "@/lib/trpc";
 import { useCompatAuth } from "@/hooks/useCompatAuth";
 import { useTranslation } from "react-i18next";
-
-// Helper function to normalize photoUrls to object format
-const normalizePhotoUrls = (photoUrls: any): Array<{ url: string; filename: string }> => {
-  if (!photoUrls || !Array.isArray(photoUrls)) return [];
-  
-  return photoUrls.map((item: any) => {
-    if (typeof item === 'object' && item.url && item.filename) {
-      return item;
-    }
-    if (typeof item === 'string') {
-      const filename = item.split('/').pop() || 'unknown.jpg';
-      return { url: item, filename };
-    }
-    return { url: String(item), filename: 'unknown.jpg' };
-  });
-};
+import {
+  createShoppingInventoryDraft,
+  selectShoppingInventoryDrafts,
+  updateShoppingInventoryDetails,
+  type ShoppingInventoryDraft,
+} from "@shared/shoppingInventoryDrafts";
 
 interface ShoppingItem {
   id: number;
@@ -99,16 +89,7 @@ export function CompleteShoppingItemDialog({
   // Items to inventory state
   const [selectedItems, setSelectedItems] = useState<Set<number>>(new Set());
   const [expandedItems, setExpandedItems] = useState<Set<number>>(new Set());
-  const [inventoryData, setInventoryData] = useState<Record<number, {
-    name: string;
-    categoryId: number;
-    details: string;
-    photoUrls: {url: string, filename: string}[];
-    ownershipType: "personal" | "household";
-    ownerIds: number[];
-    quantity: number | null;
-    unitId: number | null;
-  }>>({})
+  const [inventoryData, setInventoryData] = useState<Record<number, ShoppingInventoryDraft>>({});
 
   // Load units for quantity display
   const { data: units = [] } = trpc.units.list.useQuery(
@@ -143,7 +124,8 @@ export function CompleteShoppingItemDialog({
         itemId,
         name: inventoryData[itemId].name,
         categoryId: inventoryData[itemId].categoryId,
-        details: inventoryData[itemId].details || undefined,
+        // Auch bewusst geleerte Details ausdrücklich weiterreichen.
+        details: inventoryData[itemId].details,
         photoUrls: inventoryData[itemId].photoUrls.length > 0 ? inventoryData[itemId].photoUrls : undefined,
         ownershipType: inventoryData[itemId].ownershipType,
         ownerIds: inventoryData[itemId].ownershipType === "personal" ? inventoryData[itemId].ownerIds : undefined,
@@ -225,12 +207,12 @@ export function CompleteShoppingItemDialog({
           {/* Inventory Transfer Section */}
           {items.length > 0 && (
             <div className="space-y-4">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex items-center gap-2">
                   <Package className="h-5 w-5 text-primary" />
                   <Label className="text-base font-semibold">{t("shopping:completeDialog.addToInventory", "Ins Inventar aufnehmen")}</Label>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   <Button
                     type="button"
                     variant="outline"
@@ -245,21 +227,7 @@ export function CompleteShoppingItemDialog({
                         // Select all
                         const allIds = new Set(items.map((item: any) => item.id));
                         setSelectedItems(allIds);
-                        // Initialize inventory data for all with photos from shopping items
-                        const newInventoryData: typeof inventoryData = {};
-                        items.forEach((item: any) => {
-                          newInventoryData[item.id] = {
-                            name: item.name,
-                            categoryId: item.categoryId || (inventoryCategories[0]?.id ?? 0),
-                            details: item.details || "",
-                            photoUrls: normalizePhotoUrls(item.photoUrls),
-                            ownershipType: "household",
-                            ownerIds: [],
-                            quantity: item.quantity ? parseFloat(item.quantity) : null,
-                            unitId: item.unitId ?? null,
-                          };
-                        });
-                        setInventoryData(newInventoryData);
+                        setInventoryData(prev => selectShoppingInventoryDrafts(items, prev, inventoryCategories[0]?.id ?? 0));
                       }
                     }}
                   >
@@ -272,20 +240,7 @@ export function CompleteShoppingItemDialog({
                     onClick={() => {
                       const allIds = new Set(items.map((item: any) => item.id));
                       setSelectedItems(allIds);
-                      const newInventoryData: typeof inventoryData = {};
-                      items.forEach((item: any) => {
-                        newInventoryData[item.id] = {
-                          name: item.name,
-                          categoryId: item.categoryId || (inventoryCategories[0]?.id ?? 0),
-                          details: item.details || "",
-                          photoUrls: normalizePhotoUrls(item.photoUrls),
-                          ownershipType: "household",
-                          ownerIds: [],
-                          quantity: item.quantity ? parseFloat(item.quantity) : null,
-                          unitId: item.unitId ?? null,
-                        };
-                      });
-                      setInventoryData(newInventoryData);
+                      setInventoryData(prev => selectShoppingInventoryDrafts(items, prev, inventoryCategories[0]?.id ?? 0));
                     }}
                   >
                     {t("shopping:completeDialog.allToInventory", "Alle ins Inventar")}
@@ -306,19 +261,10 @@ export function CompleteShoppingItemDialog({
                           const newSelected = new Set(selectedItems);
                           if (checked) {
                             newSelected.add(item.id);
-                            // Initialize inventory data with defaults and copy photos from shopping item
+                            // Jeder Gegenstand erhält seinen eigenen vorausgefüllten Entwurf.
                             setInventoryData(prev => ({
                               ...prev,
-                              [item.id]: {
-                                name: item.name,
-                                categoryId: item.categoryId || (inventoryCategories[0]?.id ?? 0),
-                                details: item.details || "",
-                                photoUrls: normalizePhotoUrls(item.photoUrls),
-                                ownershipType: "household",
-                                ownerIds: [],
-                                quantity: item.quantity ? parseFloat(item.quantity) : null,
-                                unitId: item.unitId ?? null,
-                              }
+                              [item.id]: prev[item.id] ?? createShoppingInventoryDraft(item, inventoryCategories[0]?.id ?? 0),
                             }));
                           } else {
                             newSelected.delete(item.id);
@@ -334,12 +280,14 @@ export function CompleteShoppingItemDialog({
                           setSelectedItems(newSelected);
                         }}
                       />
-                      <div className="flex-1">
+                      <div className="flex-1 min-w-0">
                         <Label htmlFor={`item-${item.id}`} className="font-medium cursor-pointer">
                           {item.name}
                         </Label>
-                        {item.details && (
-                          <p className="text-sm text-muted-foreground mt-1">{item.details}</p>
+                        {(selectedItems.has(item.id) ? inventoryData[item.id]?.details : item.details) && (
+                          <p className="text-sm text-muted-foreground mt-1 whitespace-pre-wrap break-words">
+                            {selectedItems.has(item.id) ? inventoryData[item.id]?.details : item.details}
+                          </p>
                         )}
                         {selectedItems.has(item.id) && (
                           <Button
@@ -367,6 +315,32 @@ export function CompleteShoppingItemDialog({
                         <span className="text-xs text-red-600 font-medium">{t("shopping:completeDialog.categoryMissing", "Kategorie fehlt!")}</span>
                       )}
                     </div>
+
+                    {selectedItems.has(item.id) && inventoryData[item.id]?.copiedDetailsPending && (
+                      <div
+                        role="status"
+                        className="flex items-start gap-2 rounded-md border border-orange-300 bg-orange-50 p-3 text-orange-900 dark:border-orange-700 dark:bg-orange-950/40 dark:text-orange-200"
+                      >
+                        <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                        <p className="flex-1 min-w-0 text-sm break-words">
+                          {t("shopping:completeDialog.copiedDetailsNotice", "Die Einkaufsdetails wurden für das Inventar übernommen. Bitte prüfen oder bei Bedarf entfernen.")}
+                        </p>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="h-10 w-10 shrink-0 text-orange-900 hover:bg-orange-100 hover:text-orange-950 dark:text-orange-200 dark:hover:bg-orange-900/50 dark:hover:text-orange-100"
+                          aria-label={t("shopping:completeDialog.clearCopiedDetails", "Übernommene Details für das Inventar entfernen")}
+                          title={t("shopping:completeDialog.clearCopiedDetails", "Übernommene Details für das Inventar entfernen")}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            setInventoryData(prev => updateShoppingInventoryDetails(prev, item.id, ""));
+                          }}
+                        >
+                          <Trash2 className="h-4 w-4" aria-hidden="true" />
+                        </Button>
+                      </div>
+                    )}
 
                     {/* Expanded form for inventory details */}
                     {selectedItems.has(item.id) && expandedItems.has(item.id) && (
@@ -471,13 +445,7 @@ export function CompleteShoppingItemDialog({
                             placeholder={t("shopping:completeDialog.detailsPlaceholder", "z.B. Farbe, Größe, Zustand...")}
                             value={inventoryData[item.id]?.details || ""}
                             onChange={(e) => {
-                              setInventoryData(prev => ({
-                                ...prev,
-                                [item.id]: {
-                                  ...prev[item.id],
-                                  details: e.target.value,
-                                }
-                              }));
+                              setInventoryData(prev => updateShoppingInventoryDetails(prev, item.id, e.target.value));
                             }}
                             rows={2}
                           />

@@ -189,7 +189,9 @@
     "completing": "Completando...",
     "complete": "Completar",
     "description": "Completar compra",
-    "inventorySummary": "Resumen del inventario"
+    "inventorySummary": "Resumen del inventario",
+    "copiedDetailsNotice": "Los detalles de la compra se han copiado al inventario. Revísalos o elimínalos si es necesario.",
+    "clearCopiedDetails": "Eliminar los detalles copiados del inventario"
   },
   "completeShoppingDialog": {
     "title": "Completar compra",

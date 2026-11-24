@@ -3968,3 +3968,11 @@
 - [x] Ausgabenfelder im Aufgabenabschluss und Zwischenzieldialog sichtbar und mobil bedienbar anbieten; unvollständige Eingaben nicht stillschweigend verwerfen
 - [x] Aufgabe, Abschluss-/Zwischenzielkommentar und Zeitpunkt dauerhaft zum Bilanzposten speichern und in der Bilanz mit Aufgabenlink anzeigen
 - [x] Speicherablauf und Cache-Aktualisierung prüfen; neue Texte in sieben Sprachen und automatisierte Tests ergänzen
+
+## Einkaufsdetails bei Inventarübernahme (2026-11-24)
+- [x] Einkaufsdetails bei Einzel- und Sammelauswahl für das Inventar vorausfüllen und bereits bearbeitete bzw. geleerte Entwürfe bei weiterer Sammelauswahl erhalten
+- [x] Pro ausgewähltem Gegenstand mit übernommenen Details ein oranges, mobil lesbares Hinweisbanner mit zugänglichem Mülleimer anzeigen
+- [x] Mülleimer leert nur den Inventarentwurf; tatsächliche Detailbearbeitung entfernt den Hinweis sofort, Änderungen anderer Felder nicht
+- [x] Leere Originaldetails ohne Hinweis behandeln und Entwürfe beim Abwählen bzw. Schließen zurücksetzen; Originaldaten nicht durch die Detailbearbeitung verändern
+- [x] Neue Texte in allen sieben Sprachen ergänzen und Auswahl-, Bearbeitungs-, Leerungs- sowie Router-Speicherpfade datenbankfrei testen
+- [x] Vollständige Testsuite, TypeScript, Übersetzungen und Produktionsbuild prüfen; temporäre UI-Testansicht entfernen und Checkpoint speichern

@@ -128,7 +128,9 @@
     "completing": "يتم الإكمال...",
     "complete": "إكمال",
     "description": "إكمال التسوق",
-    "inventorySummary": "ملخص المخزون"
+    "inventorySummary": "ملخص المخزون",
+    "copiedDetailsNotice": "تم نسخ تفاصيل التسوق إلى المخزون. يرجى مراجعتها أو إزالتها عند الحاجة.",
+    "clearCopiedDetails": "إزالة التفاصيل المنسوخة إلى المخزون"
   },
   "completeShoppingDialog": {
     "title": "إكمال التسوق",

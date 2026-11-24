@@ -128,7 +128,9 @@
     "completing": "Wird abgeschlossen...",
     "complete": "Abschließen",
     "description": "Einkauf abschließen",
-    "inventorySummary": "Inventar-Zusammenfassung"
+    "inventorySummary": "Inventar-Zusammenfassung",
+    "copiedDetailsNotice": "Die Einkaufsdetails wurden für das Inventar übernommen. Bitte prüfen oder bei Bedarf entfernen.",
+    "clearCopiedDetails": "Übernommene Details für das Inventar entfernen"
   },
   "completeShoppingDialog": {
     "title": "Einkauf abschließen",

@@ -128,7 +128,9 @@
     "completing": "Tamamlanıyor...",
     "complete": "Tamamla",
     "description": "Alışverişi tamamla",
-    "inventorySummary": "Envanter Özeti"
+    "inventorySummary": "Envanter Özeti",
+    "copiedDetailsNotice": "Alışveriş ayrıntıları envantere kopyalandı. Lütfen kontrol edin veya gerekirse kaldırın.",
+    "clearCopiedDetails": "Envantere kopyalanan ayrıntıları kaldır"
   },
   "completeShoppingDialog": {
     "title": "Alışverişi Tamamla",

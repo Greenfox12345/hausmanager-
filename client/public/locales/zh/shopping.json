@@ -128,7 +128,9 @@
     "completing": "正在完成...",
     "complete": "完成",
     "description": "完成购物",
-    "inventorySummary": "库存摘要"
+    "inventorySummary": "库存摘要",
+    "copiedDetailsNotice": "购物详情已复制到库存中。请检查，或在需要时将其移除。",
+    "clearCopiedDetails": "移除复制到库存中的详情"
   },
   "completeShoppingDialog": {
     "title": "完成购物",

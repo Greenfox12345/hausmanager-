@@ -128,7 +128,9 @@
     "completing": "En cours de finalisation...",
     "complete": "Terminer",
     "description": "Terminer les courses",
-    "inventorySummary": "Résumé de l'inventaire"
+    "inventorySummary": "Résumé de l'inventaire",
+    "copiedDetailsNotice": "Les détails des courses ont été copiés dans l’inventaire. Veuillez les vérifier ou les supprimer si nécessaire.",
+    "clearCopiedDetails": "Supprimer les détails copiés de l’inventaire"
   },
   "completeShoppingDialog": {
     "title": "Terminer les courses",
