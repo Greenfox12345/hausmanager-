@@ -25,6 +25,7 @@ import {
 import { eq, and, asc, desc } from "drizzle-orm";
 import { getDb, createActivityLog, getHouseholdById } from "../db";
 import { buildTemplateVariableInputTaskUpdates } from "../../shared/templateVariableInputTask";
+import { mergeShoppingDetails, normalizeShoppingItemDetails } from "../../shared/shoppingDetails";
 
 type Lang = "de" | "en" | "es" | "fr" | "zh" | "tr" | "ar";
 async function getLang(householdId: number): Promise<Lang> {
@@ -83,7 +84,7 @@ export const planTemplatesRouter = router({
           categoryId: planTemplateShoppingItems.categoryId,
           quantity: planTemplateShoppingItems.quantity,
           unitId: planTemplateShoppingItems.unitId,
-          notes: planTemplateShoppingItems.notes,
+          details: planTemplateShoppingItems.details,
           sortOrder: planTemplateShoppingItems.sortOrder,
           createdAt: planTemplateShoppingItems.createdAt,
           categoryName: shoppingCategories.name,
@@ -97,7 +98,7 @@ export const planTemplatesRouter = router({
         .where(eq(planTemplateShoppingItems.templateId, input.templateId))
         .orderBy(asc(planTemplateShoppingItems.sortOrder), asc(planTemplateShoppingItems.createdAt));
 
-      return { ...template, items };
+      return { ...template, items: items.map(normalizeShoppingItemDetails) };
     }),
 
   /** Neue Vorlage erstellen */
@@ -212,6 +213,7 @@ export const planTemplatesRouter = router({
       categoryId: z.number().nullable().optional(),
       quantity: z.union([z.number(), z.string()]).nullable().optional(),
       unitId: z.number().nullable().optional(),
+      details: z.string().optional(),
       notes: z.string().optional(),
       sortOrder: z.number().optional(),
     }))
@@ -232,7 +234,7 @@ export const planTemplatesRouter = router({
         categoryId: input.categoryId ?? null,
         quantity: input.quantity != null ? String(input.quantity) : null,
         unitId: input.unitId ?? null,
-        notes: input.notes ?? null,
+        details: mergeShoppingDetails(input.details, input.notes),
         sortOrder: nextSort,
       });
       return { itemId: result.insertId };
@@ -246,6 +248,7 @@ export const planTemplatesRouter = router({
       categoryId: z.number().nullable().optional(),
       quantity: z.union([z.number(), z.string()]).nullable().optional(),
       unitId: z.number().nullable().optional(),
+      details: z.string().nullable().optional(),
       notes: z.string().nullable().optional(),
       sortOrder: z.number().optional(),
     }))
@@ -257,7 +260,9 @@ export const planTemplatesRouter = router({
       if (input.categoryId !== undefined) updates.categoryId = input.categoryId;
       if (input.quantity !== undefined) updates.quantity = input.quantity != null ? String(input.quantity) : null;
       if (input.unitId !== undefined) updates.unitId = input.unitId;
-      if (input.notes !== undefined) updates.notes = input.notes;
+      // Ein explizites details (auch "") ersetzt; notes bleibt nur ein Altclient-Adapter.
+      if (input.details !== undefined) updates.details = input.details ?? "";
+      else if (input.notes !== undefined) updates.details = input.notes ?? "";
       if (input.sortOrder !== undefined) updates.sortOrder = input.sortOrder;
       if (Object.keys(updates).length > 0) {
         await db.update(planTemplateShoppingItems).set(updates).where(eq(planTemplateShoppingItems.id, input.itemId));
@@ -358,7 +363,7 @@ export const planTemplatesRouter = router({
           categoryId: planInstanceShoppingItems.categoryId,
           quantity: planInstanceShoppingItems.quantity,
           unitId: planInstanceShoppingItems.unitId,
-          notes: planInstanceShoppingItems.notes,
+          details: planInstanceShoppingItems.details,
           sortOrder: planInstanceShoppingItems.sortOrder,
           isTransferred: planInstanceShoppingItems.isTransferred,
           shoppingItemId: planInstanceShoppingItems.shoppingItemId,
@@ -381,7 +386,7 @@ export const planTemplatesRouter = router({
         .where(eq(planInstanceTaskItems.instanceId, input.instanceId))
         .orderBy(asc(planInstanceTaskItems.sortOrder));
 
-      return { ...instance, items, taskItems: taskItemsData };
+      return { ...instance, items: items.map(normalizeShoppingItemDetails), taskItems: taskItemsData };
     }),
 
   /** Vorlage starten – erstellt eine neue Instanz mit kopierten Artikeln */
@@ -430,7 +435,7 @@ export const planTemplatesRouter = router({
             categoryId: item.categoryId,
             quantity: item.quantity,
             unitId: item.unitId,
-            notes: item.notes,
+            details: normalizeShoppingItemDetails(item).details,
             sortOrder: item.sortOrder,
           }))
         );
@@ -558,6 +563,7 @@ export const planTemplatesRouter = router({
         categoryId: z.number().nullable().optional(),
         quantity: z.union([z.number(), z.string()]).nullable().optional(),
         unitId: z.number().nullable().optional(),
+        details: z.string().nullable().optional(),
         notes: z.string().nullable().optional(),
       })),
     }))
@@ -574,7 +580,7 @@ export const planTemplatesRouter = router({
           categoryId: item.categoryId ?? null,
           quantity: item.quantity != null ? String(item.quantity) : null,
           unitId: item.unitId ?? null,
-          notes: item.notes ?? null,
+          details: item.details === "" ? "" : mergeShoppingDetails(item.details, item.notes),
           addedBy: input.memberId,
           isCompleted: false,
         });
@@ -613,6 +619,7 @@ export const planTemplatesRouter = router({
     .input(z.object({
       instanceItemId: z.number(),
       quantity: z.union([z.number(), z.string()]).nullable().optional(),
+      details: z.string().nullable().optional(),
       notes: z.string().nullable().optional(),
     }))
     .mutation(async ({ input }) => {
@@ -620,7 +627,8 @@ export const planTemplatesRouter = router({
       if (!db) throw new Error("DB nicht verfügbar");
       const updates: Record<string, unknown> = {};
       if (input.quantity !== undefined) updates.quantity = input.quantity != null ? String(input.quantity) : null;
-      if (input.notes !== undefined) updates.notes = input.notes;
+      if (input.details !== undefined) updates.details = input.details ?? "";
+      else if (input.notes !== undefined) updates.details = input.notes ?? "";
       if (Object.keys(updates).length > 0) {
         await db.update(planInstanceShoppingItems).set(updates)
           .where(eq(planInstanceShoppingItems.id, input.instanceItemId));
@@ -655,7 +663,7 @@ export const planTemplatesRouter = router({
           categoryId: item.categoryId ?? null,
           quantity: item.quantity ?? null,
           unitId: item.unitId ?? null,
-          notes: item.notes ?? null,
+          details: normalizeShoppingItemDetails(item).details,
           addedBy: input.memberId,
           isCompleted: false,
         });

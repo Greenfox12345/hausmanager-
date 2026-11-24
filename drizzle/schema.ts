@@ -1,4 +1,4 @@
-import { int, bigint, mysqlEnum, mysqlTable, text, timestamp, varchar, boolean, datetime, json, decimal } from "drizzle-orm/mysql-core";
+import { int, bigint, mysqlEnum, mysqlTable, text, mediumtext, timestamp, varchar, boolean, datetime, json, decimal } from "drizzle-orm/mysql-core";
 import { relations, sql } from "drizzle-orm";
 
 /**
@@ -214,9 +214,9 @@ export const shoppingItems = mysqlTable("shopping_items", {
   householdId: int("householdId").notNull().references(() => households.id, { onDelete: "cascade" }),
   name: varchar("name", { length: 255 }).notNull(),
   categoryId: int("categoryId").references(() => shoppingCategories.id, { onDelete: "set null" }),
-  details: varchar("details", { length: 100 }),
+  details: mediumtext("details"),
   photoUrls: json("photoUrls").$type<string[] | {url: string, filename: string}[]>().default([]),
-  notes: text("notes"),
+  notes: text("notes"), // Nur für alte Clients; neue Schreibpfade führen den Text in details zusammen.
   isCompleted: boolean("isCompleted").default(false).notNull(),
   neededBy: bigint("neededBy", { mode: "number" }), // Optional: Unix-Timestamp (ms) – "Gebraucht bis"-Datum
   quantity: decimal("quantity", { precision: 10, scale: 3 }), // Optional quantity (e.g. 2.5)
@@ -402,6 +402,8 @@ export type ProjectPlanShoppingItem = {
   quantity?: string;
   unitId?: number | null;
   categoryId?: number | null;
+  details?: string | null;
+  /** Nur beim Einlesen früherer Projekt-Snapshots; beim Schreiben nach details überführen. */
   notes?: string | null;
   phaseId?: string | null;
   sortOrder?: number;
@@ -446,7 +448,7 @@ export const inventoryItems = mysqlTable("inventory_items", {
   id: int("id").autoincrement().primaryKey(),
   householdId: int("householdId").notNull().references(() => households.id, { onDelete: "cascade" }),
   name: varchar("name", { length: 255 }).notNull(),
-  details: text("details"),
+  details: mediumtext("details"),
   categoryId: int("categoryId").references(() => shoppingCategories.id, { onDelete: "set null" }),
   photoUrls: json("photoUrls").$type<string[] | {url: string, filename: string}[]>().default([]),
   ownershipType: mysqlEnum("ownershipType", ["personal", "household"]).default("household").notNull(),
@@ -861,7 +863,7 @@ export const planTemplateShoppingItems = mysqlTable("plan_template_shopping_item
   categoryId: int("categoryId").references(() => shoppingCategories.id, { onDelete: "set null" }),
   quantity: varchar("quantity", { length: 255 }),
   unitId: int("unitId").references(() => itemUnits.id, { onDelete: "set null" }),
-  notes: text("notes"),
+  details: mediumtext("notes"), // Bestehende Spalte weiterverwenden: kein Umkopieren oder Löschen nötig.
   sortOrder: int("sortOrder").default(0).notNull(),
   createdAt: datetime("createdAt").$defaultFn(() => new Date()).notNull(),
 });
@@ -899,7 +901,7 @@ export const planInstanceShoppingItems = mysqlTable("plan_instance_shopping_item
   categoryId: int("categoryId").references(() => shoppingCategories.id, { onDelete: "set null" }),
   quantity: varchar("quantity", { length: 255 }),
   unitId: int("unitId").references(() => itemUnits.id, { onDelete: "set null" }),
-  notes: text("notes"),
+  details: mediumtext("notes"), // Fachlich Details; die physische Altspalte bleibt verlustfrei bestehen.
   sortOrder: int("sortOrder").default(0).notNull(),
   isTransferred: boolean("isTransferred").default(false).notNull(), // Wurde in Einkaufsliste übertragen?
   shoppingItemId: int("shoppingItemId").references(() => shoppingItems.id, { onDelete: "set null" }), // Verknüpfter Einkaufslisteneintrag
@@ -996,7 +998,9 @@ export interface PlanBagSnapshot {
   enableVariables?: boolean;
   shoppingItems?: Array<{
     name: string; quantity?: string | null; unitSymbol?: string | null;
-    unitName?: string | null; notes?: string | null; categoryName?: string | null;
+    unitName?: string | null; details?: string | null; categoryName?: string | null;
+    /** Kompatibilität mit zuvor gespeicherten und geteilten Plansäcken. */
+    notes?: string | null;
     categoryColor?: string | null; phaseId?: string | null; sortOrder?: number;
   }>;
   taskItems?: Array<{

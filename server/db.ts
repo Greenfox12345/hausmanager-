@@ -45,6 +45,7 @@ import {
 } from "../drizzle/schema";
 import { ENV } from './_core/env';
 import { getTransactionConnection } from "./dbTransactionContext";
+import { mergeShoppingDetails } from "../shared/shoppingDetails";
 
 
 /**
@@ -304,6 +305,8 @@ export async function getShoppingItems(householdId: number): Promise<ShoppingIte
   // Deserialize photoUrls from JSON string
   return items.map(item => ({
     ...item,
+    details: mergeShoppingDetails(item.details, item.notes),
+    notes: null,
     photoUrls: item.photoUrls ? JSON.parse(item.photoUrls as any) : undefined
   }));
 }
@@ -325,7 +328,8 @@ export async function createShoppingItem(data: {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
 
-  const insertData: any = { ...data };
+  // Die Alt-API darf notes noch schicken; gespeichert wird nur das gemeinsame Feld.
+  const insertData: any = { ...data, details: mergeShoppingDetails(data.details, data.notes), notes: null };
   if (data.photoUrls) {
     insertData.photoUrls = JSON.stringify(data.photoUrls);
   }
@@ -353,6 +357,16 @@ export async function updateShoppingItem(id: number, data: {
   if (!db) throw new Error("Database not available");
 
   const updateData: any = { ...data };
+  if (data.details !== undefined) {
+    // Explizit leer bedeutet leer – niemals alte Notizen wiederherstellen.
+    updateData.details = data.details === "" ? "" : mergeShoppingDetails(data.details, data.notes);
+    updateData.notes = null;
+  } else if (data.notes !== undefined) {
+    // Alte Clients ergänzen Text, ohne bereits vereinte Details zu verlieren.
+    const [current] = await db.select().from(shoppingItems).where(eq(shoppingItems.id, id)).limit(1);
+    updateData.details = mergeShoppingDetails(mergeShoppingDetails(current?.details, current?.notes), data.notes);
+    updateData.notes = null;
+  }
   if (data.photoUrls) {
     updateData.photoUrls = JSON.stringify(data.photoUrls);
   }
@@ -1150,6 +1164,8 @@ export async function getLinkedShoppingItems(taskId: number): Promise<ShoppingIt
   // Deserialize photoUrls from JSON string
   return items.map(item => ({
     ...item,
+    details: mergeShoppingDetails(item.details, item.notes),
+    notes: null,
     photoUrls: item.photoUrls ? JSON.parse(item.photoUrls as any) : undefined
   }));
 }

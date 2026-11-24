@@ -74,7 +74,9 @@
     "name": "Nombre",
     "namePlaceholder": "Nombre del artículo",
     "quantity": "Cantidad",
-    "notes": "Nota (opcional)",
+    "details": "Detalles",
+    "detailsPlaceholder": "Detalles del artículo (opcional)",
+    "notes": "Detalles del artículo (opcional)",
     "category": "Categoría",
     "title": "Artículos de compra"
   },

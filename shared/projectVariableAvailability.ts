@@ -1,3 +1,5 @@
+import { mergeShoppingDetails } from "./shoppingDetails";
+
 export type AvailabilityVariable = {
   name: string;
   value?: string | null;
@@ -25,6 +27,8 @@ export type AvailabilityTask = {
 export type AvailabilityShoppingItem = {
   name: string;
   quantity?: string | null;
+  details?: string | null;
+  /** Nur zur Kompatibilität mit älteren JSON-Snapshots. */
   notes?: string | null;
   phaseId?: string | null;
 };
@@ -175,7 +179,7 @@ export function analyseProjectVariableAvailability(
   const unresolvedNamesByShoppingKey: Record<string, string[]> = {};
   for (let shoppingIndex = 0; shoppingIndex < shoppingItems.length; shoppingIndex += 1) {
     const item = shoppingItems[shoppingIndex];
-    const requirement = requiredInputsForTexts([item.name, item.quantity, item.notes], variables);
+    const requirement = requiredInputsForTexts([item.name, item.quantity, mergeShoppingDetails(item.details, item.notes)], variables);
     requiredInputNamesByShoppingKey[`index:${shoppingIndex}`] = requirement.inputNames;
     unresolvedNamesByShoppingKey[`index:${shoppingIndex}`] = requirement.unresolved;
     requirement.unresolved.forEach((name) => unresolved.add(name));

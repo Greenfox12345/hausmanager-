@@ -29,6 +29,7 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import type { PlanBagSnapshot } from "../../../drizzle/schema";
+import { normalizeShoppingItemDetails } from "../../../shared/shoppingDetails";
 
 // ─── Hilfsfunktionen ──────────────────────────────────────────────────────────
 function isComputedVar(v: PlanVariable): boolean {
@@ -67,7 +68,7 @@ export function PlansackVariablesPanel({ snapshot, onChange }: PlansackVariables
   // Alle VAR-Namen aus Aufgaben und Einkaufsartikeln extrahieren
   const allVarNames = new Set<string>();
   const taskItems = snapshot.taskItems ?? [];
-  const shoppingItems = snapshot.shoppingItems ?? [];
+  const shoppingItems = (snapshot.shoppingItems ?? []).map(normalizeShoppingItemDetails);
   for (const item of taskItems) {
     extractVarNames(item.name ?? "").forEach(n => allVarNames.add(n));
     extractVarNames(item.description ?? "").forEach(n => allVarNames.add(n));
@@ -75,7 +76,7 @@ export function PlansackVariablesPanel({ snapshot, onChange }: PlansackVariables
   for (const item of shoppingItems) {
     extractVarNames(item.name ?? "").forEach(n => allVarNames.add(n));
     extractVarNames(item.quantity ?? "").forEach(n => allVarNames.add(n));
-    extractVarNames(item.notes ?? "").forEach(n => allVarNames.add(n));
+    extractVarNames(item.details).forEach(n => allVarNames.add(n));
   }
 
   // Gespeicherte Variablen mit neu erkannten mergen
@@ -125,6 +126,7 @@ export function PlansackVariablesPanel({ snapshot, onChange }: PlansackVariables
     for (const item of shoppingItems) {
       count += countVarMentions(item.name ?? "", varName);
       count += countVarMentions(item.quantity ?? "", varName);
+      count += countVarMentions(item.details, varName);
     }
     return count;
   };

@@ -13,6 +13,9 @@ import {
 } from "lucide-react";
 import { formatQuantityWithUnit } from "@/components/QuantityInput";
 import { useLocation } from "wouter";
+import { normalizeShoppingItemDetails } from "../../../shared/shoppingDetails";
+import { VarText } from "@/components/VarToken";
+import type { PlanVariable } from "@/lib/varParser";
 
 interface PlanActiveBannerProps {
   householdId: number;
@@ -197,6 +200,13 @@ function InstanceItemsInline({
     { enabled: instanceId > 0 }
   );
 
+  const { data: template } = trpc.planTemplates.getTemplate.useQuery(
+    { templateId: instance?.templateId ?? 0 },
+    { enabled: (instance?.templateId ?? 0) > 0 }
+  );
+  const enableVariables = template?.enableVariables ?? false;
+  const variables = (template?.variables ?? []) as PlanVariable[];
+
   const transferItemMutation = trpc.planTemplates.transferItems.useMutation({
     onSuccess: () => {
       utils.planTemplates.getInstance.invalidate({ instanceId });
@@ -216,7 +226,7 @@ function InstanceItemsInline({
     onError: () => toast.error("Fehler"),
   });
 
-  const items = instance?.items ?? [];
+  const items = (instance?.items ?? []).map(normalizeShoppingItemDetails);
   const pendingItems = items.filter((i: any) => !i.isTransferred);
   const transferredItems = items.filter((i: any) => i.isTransferred);
 
@@ -225,11 +235,14 @@ function InstanceItemsInline({
       {pendingItems.map((item: any) => {
         const unit = item.unitId ? { id: item.unitId, name: item.unitName, symbol: item.unitSymbol } : null;
         return (
-          <div key={item.id} className="flex items-center gap-2 py-0.5">
+          <div key={item.id} className="flex items-start gap-2 py-0.5">
             {item.categoryColor && (
-              <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: item.categoryColor }} />
+              <span className="w-2 h-2 rounded-full flex-shrink-0 mt-1.5" style={{ backgroundColor: item.categoryColor }} />
             )}
-            <span className="flex-1 text-sm text-amber-900">{item.name}</span>
+            <div className="flex-1 min-w-0 text-sm text-amber-900">
+              <span>{item.name}</span>
+              {item.details && <p className="text-xs text-amber-700 mt-0.5 whitespace-pre-wrap break-words max-h-48 overflow-y-auto">{enableVariables ? <VarText text={item.details} variables={variables} /> : item.details}</p>}
+            </div>
             {item.quantity && (
               <span className="text-xs text-amber-600">{formatQuantityWithUnit(item.quantity, unit)}</span>
             )}
@@ -247,7 +260,7 @@ function InstanceItemsInline({
                   categoryId: item.categoryId,
                   quantity: item.quantity ? parseFloat(item.quantity) : null,
                   unitId: item.unitId,
-                  notes: item.notes,
+                  details: item.details || null,
                 }],
               })}
               disabled={transferItemMutation.isPending}
@@ -260,9 +273,12 @@ function InstanceItemsInline({
       {transferredItems.length > 0 && (
         <div className="pt-1 border-t border-amber-100">
           {transferredItems.map((item: any) => (
-            <div key={item.id} className="flex items-center gap-2 py-0.5 opacity-50">
-              <Check className="w-3 h-3 text-green-600 flex-shrink-0" />
-              <span className="flex-1 text-xs line-through text-amber-800">{item.name}</span>
+            <div key={item.id} className="flex items-start gap-2 py-0.5 opacity-50">
+              <Check className="w-3 h-3 text-green-600 flex-shrink-0 mt-0.5" />
+              <div className="flex-1 min-w-0 text-xs text-amber-800">
+                <span className="line-through">{item.name}</span>
+                {item.details && <p className="text-amber-700 mt-0.5 whitespace-pre-wrap break-words max-h-48 overflow-y-auto">{enableVariables ? <VarText text={item.details} variables={variables} /> : item.details}</p>}
+              </div>
               {item.shoppingItemId && (
                 <Button
                   size="sm"

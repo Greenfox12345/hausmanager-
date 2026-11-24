@@ -185,15 +185,15 @@ export function CompleteShoppingItemDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
+      <DialogContent className="max-w-[calc(100%-2rem)] sm:max-w-2xl max-h-[90dvh] flex flex-col overflow-hidden">
+        <DialogHeader className="shrink-0">
           <DialogTitle>{t("shopping:completeDialog.title", "Einkauf abschließen")}</DialogTitle>
           <DialogDescription>
             {t("shopping:completeDialog.description", "{{count}} Item(s) als eingekauft markieren", { count: items.length })}
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-6">
+        <div className="space-y-6 min-h-0 min-w-0 flex-1 overflow-y-auto pr-1">
           {household?.householdId && member?.memberId && (
             <BalanceEffortFields
               key={`balance-shopping-${items.map((item) => item.id).join("-")}-${open ? "open" : "closed"}`}
@@ -344,7 +344,7 @@ export function CompleteShoppingItemDialog({
 
                     {/* Expanded form for inventory details */}
                     {selectedItems.has(item.id) && expandedItems.has(item.id) && (
-                      <div className="pl-8 space-y-4 border-l-2 border-primary/20">
+                      <div className="min-w-0 pl-3 sm:pl-8 space-y-4 border-l-2 border-primary/20">
                         {/* Name */}
                         <div>
                           <Label htmlFor={`name-${item.id}`}>{t("shopping:completeDialog.inventoryName", "Name im Inventar")}</Label>
@@ -416,7 +416,7 @@ export function CompleteShoppingItemDialog({
                         </div>
 
                         {/* Menge */}
-                        <div>
+                        <div className="min-w-0 [&>div]:flex-wrap">
                           <Label>{t("shopping:fields.quantity", "Menge")} <span className="text-muted-foreground text-xs">({t("common:labels.optional", "optional")})</span></Label>
                           <QuantityInput
                             value={inventoryData[item.id]?.quantity ?? null}
@@ -448,6 +448,7 @@ export function CompleteShoppingItemDialog({
                               setInventoryData(prev => updateShoppingInventoryDetails(prev, item.id, e.target.value));
                             }}
                             rows={2}
+                            className="min-h-20 max-h-40 resize-y overflow-y-auto"
                           />
                         </div>
 
@@ -553,8 +554,8 @@ export function CompleteShoppingItemDialog({
                       const data = inventoryData[itemId];
                       const category = inventoryCategories.find((c: any) => c.id === data?.categoryId);
                       return (
-                        <div key={itemId} className="flex items-center justify-between">
-                          <span>• {data?.name || item?.name}</span>
+                        <div key={itemId} className="flex flex-col items-start gap-1 break-words sm:flex-row sm:items-center sm:justify-between">
+                          <span className="min-w-0">• {data?.name || item?.name}</span>
                           <span className="text-muted-foreground">
                             {category?.name || t("shopping:completeDialog.noCategory", "Keine Kategorie")} • {data?.ownershipType === "household" ? t("shopping:completeDialog.householdShort", "Haushalt") : t("shopping:completeDialog.personalShort", "Persönlich")}
                           </span>
@@ -568,7 +569,7 @@ export function CompleteShoppingItemDialog({
           )}
         </div>
 
-        <DialogFooter>
+        <DialogFooter className="shrink-0">
           <Button
             type="button"
             variant="outline"

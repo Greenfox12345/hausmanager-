@@ -67,4 +67,16 @@ describe("Projektvariablen-Verfügbarkeit", () => {
     expect(analysis.availableInputNames).not.toContain("Hoehe");
     expect(analysis.taskInputNamesByKey["id:41"]).toEqual(["Hoehe"]);
   });
+
+  it.each([
+    { details: "Benötigt VARBretter" },
+    { notes: "Benötigt VARBretter" },
+    { details: "Höhe VARHoehe", notes: "Breite VARBrettbreite" },
+  ])("erkennt die Einkaufsvariablen in neuen Details und alten Notizen: %j", (textFields) => {
+    const analysis = analyseProjectVariableAvailability(variables, [{ id: "bau", order: 0 }], [], [
+      { name: "Holz", phaseId: "bau", ...textFields },
+    ]);
+    expect(analysis.requiredInputNamesByShoppingKey["index:0"]).toEqual(["Hoehe", "Brettbreite"]);
+    expect(analysis.unassignableInputsByPhase.bau).toEqual(["Hoehe", "Brettbreite"]);
+  });
 });

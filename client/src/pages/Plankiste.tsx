@@ -34,6 +34,7 @@ import { BottomNav } from "@/components/BottomNav";
 import { useTranslation } from "react-i18next";
 import { PlanVariablesPanel } from "@/components/PlanVariablesPanel";
 import { VarText } from "@/components/VarToken";
+import { normalizeShoppingItemDetails } from "../../../shared/shoppingDetails";
 import { tokenizeWithVars, buildVarColorMap, mergeVarsFromText } from "@/lib/varParser";
 import { evaluateFormula, buildVarValueMap, evaluateAllVars, type PlanVariable } from "@/lib/varParser";
 import { parseVarAssignment } from "@/lib/varParser";
@@ -514,7 +515,7 @@ function TemplateItemsPreview({
   const [newItemVarQty, setNewItemVarQty] = useState<string | null>(null);
   const [newItemUnitId, setNewItemUnitId] = useState<number | null>(null);
   const [newItemCategoryId, setNewItemCategoryId] = useState<number | null>(null);
-  const [newItemNotes, setNewItemNotes] = useState("");
+  const [newItemDetails, setNewItemDetails] = useState("");
   // Inline-Bearbeitung
   const [editingItemId, setEditingItemId] = useState<number | null>(null);
   const [editName, setEditName] = useState("");
@@ -522,7 +523,7 @@ function TemplateItemsPreview({
   const [editVarQty, setEditVarQty] = useState<string | null>(null);
   const [editUnitId, setEditUnitId] = useState<number | null>(null);
   const [editCategoryId, setEditCategoryId] = useState<number | null>(null);
-  const [editNotes, setEditNotes] = useState("");
+  const [editDetails, setEditDetails] = useState("");
 
   const { data: template } = trpc.planTemplates.getTemplate.useQuery(
     { templateId },
@@ -541,6 +542,7 @@ function TemplateItemsPreview({
     onSuccess: () => {
       utils.planTemplates.getTemplate.invalidate({ templateId });
       setNewItemName(""); setNewItemQty(null); setNewItemVarQty(null); setNewItemUnitId(null); setNewItemCategoryId(null);
+      setNewItemDetails("");
       setShowAddItem(false);
       toast.success("Artikel hinzugefügt");
     },
@@ -571,7 +573,7 @@ function TemplateItemsPreview({
     setEditVarQty(item.quantity?.startsWith?.("VAR") ? item.quantity : null);
     setEditUnitId(item.unitId ?? null);
     setEditCategoryId(item.categoryId ?? null);
-    setEditNotes(item.notes ?? "");
+    setEditDetails(normalizeShoppingItemDetails(item).details);
   };
 
   // Variablen-System: enableVariables und Variablen-Liste aus der Vorlage
@@ -602,7 +604,7 @@ function TemplateItemsPreview({
     id: u.id, name: u.name, symbol: u.symbol
   }));
 
-  const items = template?.items ?? [];
+  const items = (template?.items ?? []).map(normalizeShoppingItemDetails);
   const templateType = template?.type as TemplateType | undefined;
   const showTaskTab = templateType === 'tasks' || templateType === 'mixed';
   const showShoppingTab = templateType !== 'tasks';
@@ -661,12 +663,14 @@ function TemplateItemsPreview({
             onChange={e => setNewItemName(e.target.value)}
             className="h-8 text-sm"
           />
+          <Label htmlFor={`template-new-details-${templateId}`}>{t("plankiste:items.details")}</Label>
           <Textarea
-            placeholder="Notiz (optional)"
-            value={newItemNotes}
-            onChange={e => setNewItemNotes(e.target.value)}
-            className="text-sm resize-none"
-            rows={2}
+            id={`template-new-details-${templateId}`}
+            placeholder={t("plankiste:items.detailsPlaceholder")}
+            value={newItemDetails}
+            onChange={e => setNewItemDetails(e.target.value)}
+            className="text-sm h-24 min-h-24 max-h-60 resize-y overflow-y-auto"
+            rows={3}
           />
           {/* Zeile 1: Menge + Einheit + VAR-Picker */}
           <div className="flex gap-1 items-center">
@@ -735,7 +739,7 @@ function TemplateItemsPreview({
                 categoryId: newItemCategoryId,
                 quantity: newItemVarQty ?? (newItemQty !== null ? String(newItemQty) : null),
                 unitId: newItemUnitId,
-                notes: newItemNotes.trim() || undefined,
+                details: newItemDetails || undefined,
               })}
             >
               {t("common:actions.add")}
@@ -768,12 +772,14 @@ function TemplateItemsPreview({
                     className="h-8 text-sm"
                     placeholder={t("plankiste:items.itemNamePlaceholder")}
                   />
+                  <Label htmlFor={`template-item-details-${item.id}`}>{t("plankiste:items.details")}</Label>
                   <Textarea
-                    placeholder={t("plankiste:items.notes")}
-                    value={editNotes}
-                    onChange={e => setEditNotes(e.target.value)}
-                    className="text-sm resize-none"
-                    rows={2}
+                    id={`template-item-details-${item.id}`}
+                    placeholder={t("plankiste:items.detailsPlaceholder")}
+                    value={editDetails}
+                    onChange={e => setEditDetails(e.target.value)}
+                    className="text-sm h-24 min-h-24 max-h-60 resize-y overflow-y-auto"
+                    rows={3}
                   />
                   {/* Zeile 1: Menge + Einheit + VAR-Picker */}
                   <div className="flex gap-1 items-center">
@@ -842,7 +848,7 @@ function TemplateItemsPreview({
                         categoryId: editCategoryId,
                         quantity: editVarQty ?? (editQty !== null ? String(editQty) : null),
                         unitId: editUnitId,
-                        notes: editNotes.trim() || null,
+                        details: editDetails || null,
                       })}
                     >
                       <Check className="w-3 h-3 mr-1" />
@@ -874,11 +880,11 @@ function TemplateItemsPreview({
                         ? <VarText text={item.name ?? ""} variables={templateVariables} />
                         : item.name}
                     </span>
-                    {item.notes && (
-                      <p className="text-xs text-muted-foreground italic mt-0.5">
+                    {item.details && (
+                      <p className="text-xs text-muted-foreground italic mt-0.5 whitespace-pre-wrap break-words max-h-48 overflow-y-auto">
                         {enableVariables
-                          ? <VarText text={item.notes ?? ""} variables={templateVariables} />
-                          : item.notes}
+                          ? <VarText text={item.details} variables={templateVariables} />
+                          : item.details}
                       </p>
                     )}
                   </div>
@@ -2290,6 +2296,13 @@ function InstanceItemsList({
     { enabled: instanceId > 0 }
   );
 
+  const { data: template } = trpc.planTemplates.getTemplate.useQuery(
+    { templateId: instance?.templateId ?? 0 },
+    { enabled: (instance?.templateId ?? 0) > 0 }
+  );
+  const enableVariables = template?.enableVariables ?? false;
+  const variables = (template?.variables ?? []) as PlanVariable[];
+
   const transferItemMutation = trpc.planTemplates.transferItems.useMutation({
     onSuccess: () => {
       utils.planTemplates.getInstance.invalidate({ instanceId });
@@ -2310,7 +2323,7 @@ function InstanceItemsList({
     onError: () => toast.error(t("instances.transferError")),
   });
 
-  const items = instance?.items ?? [];
+  const items = (instance?.items ?? []).map(normalizeShoppingItemDetails);
   const pendingItems = items.filter((i: any) => !i.isTransferred);
   const transferredItems = items.filter((i: any) => i.isTransferred);
 
@@ -2336,11 +2349,14 @@ function InstanceItemsList({
           {pendingItems.map((item: any) => {
             const unit = item.unitId ? { id: item.unitId, name: item.unitName, symbol: item.unitSymbol } : null;
             return (
-              <div key={item.id} className="flex items-center gap-2 py-1">
+              <div key={item.id} className="flex items-start gap-2 py-1">
                 {item.categoryColor && (
-                  <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: item.categoryColor }} />
+                  <span className="w-2 h-2 rounded-full flex-shrink-0 mt-1.5" style={{ backgroundColor: item.categoryColor }} />
                 )}
-                <span className="flex-1 text-sm">{item.name}</span>
+                <div className="flex-1 min-w-0 text-sm">
+                  <span>{item.name}</span>
+                  {item.details && <p className="text-xs text-muted-foreground mt-0.5 whitespace-pre-wrap break-words max-h-48 overflow-y-auto">{enableVariables ? <VarText text={item.details} variables={variables} /> : item.details}</p>}
+                </div>
                 {item.quantity && (
                   <span className="text-xs text-muted-foreground">{formatQuantityWithUnit(item.quantity, unit)}</span>
                 )}
@@ -2359,7 +2375,7 @@ function InstanceItemsList({
                         categoryId: item.categoryId,
                         quantity: item.quantity ? parseFloat(item.quantity) : null,
                         unitId: item.unitId,
-                        notes: item.notes ?? null,
+                        details: item.details || null,
                       }],
                     })}
                     disabled={transferItemMutation.isPending}
@@ -2381,9 +2397,12 @@ function InstanceItemsList({
           {transferredItems.map((item: any) => {
             const unit = item.unitId ? { id: item.unitId, name: item.unitName, symbol: item.unitSymbol } : null;
             return (
-              <div key={item.id} className="flex items-center gap-2 py-1 opacity-60">
-                <Check className="w-3.5 h-3.5 text-green-600 flex-shrink-0" />
-                <span className="flex-1 text-sm line-through">{item.name}</span>
+              <div key={item.id} className="flex items-start gap-2 py-1 opacity-60">
+                <Check className="w-3.5 h-3.5 text-green-600 flex-shrink-0 mt-0.5" />
+                <div className="flex-1 min-w-0 text-sm">
+                  <span className="line-through">{item.name}</span>
+                  {item.details && <p className="text-xs text-muted-foreground mt-0.5 whitespace-pre-wrap break-words max-h-48 overflow-y-auto">{enableVariables ? <VarText text={item.details} variables={variables} /> : item.details}</p>}
+                </div>
                 {item.quantity && (
                   <span className="text-xs text-muted-foreground">{formatQuantityWithUnit(item.quantity, unit)}</span>
                 )}

@@ -132,7 +132,7 @@ async function seedDemoHousehold(db: Awaited<ReturnType<typeof getDb>>, config: 
   // ── 4. Einkaufsliste ──────────────────────────────────────────────────────
   const shoppingItemCount = config.shoppingItemCount ?? 11;
   const allShoppingData = [
-    { name: "Milch (2 Liter)", categoryId: lebensmittelCat, addedBy: mariaId, notes: "Bitte Vollmilch" },
+    { name: "Milch (2 Liter)", categoryId: lebensmittelCat, addedBy: mariaId, details: "Bitte Vollmilch" },
     { name: "Brot (Vollkorn)", categoryId: lebensmittelCat, addedBy: alexId },
     { name: "Äpfel (1 kg)", categoryId: lebensmittelCat, addedBy: sophieId },
     { name: "Käse (Gouda)", categoryId: lebensmittelCat, addedBy: mariaId },
@@ -142,7 +142,7 @@ async function seedDemoHousehold(db: Awaited<ReturnType<typeof getDb>>, config: 
     { name: "Müllbeutel (groß)", categoryId: haushaltCat, addedBy: alexId },
     { name: "Shampoo", categoryId: pflegeCat, addedBy: sophieId },
     { name: "Zahnpasta", categoryId: pflegeCat, addedBy: jonasId },
-    { name: "Batterien (AA)", categoryId: sonstigesCat, addedBy: alexId, notes: "Für die Fernbedienung" },
+    { name: "Batterien (AA)", categoryId: sonstigesCat, addedBy: alexId, details: "Für die Fernbedienung" },
   ];
   const shoppingData = allShoppingData.slice(0, Math.max(0, shoppingItemCount));
   for (const item of shoppingData) {

@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { PlanBagSnapshot } from "../../../drizzle/schema";
+import { normalizeShoppingItemDetails } from "../../../shared/shoppingDetails";
 
 // ─── Typen ────────────────────────────────────────────────────────────────────
 type SnapshotShoppingItem = NonNullable<PlanBagSnapshot["shoppingItems"]>[number];
@@ -48,17 +49,18 @@ function ShoppingItemDialog({
   const { t } = useTranslation(["plankiste", "common"]);
   const [name, setName] = useState(item?.name ?? "");
   const [quantity, setQuantity] = useState(item?.quantity ?? "");
-  const [notes, setNotes] = useState(item?.notes ?? "");
+  const [details, setDetails] = useState(() => normalizeShoppingItemDetails(item ?? {}).details);
   const [phaseId, setPhaseId] = useState(item?.phaseId ?? "");
 
   const handleSave = () => {
     if (!name.trim()) return;
     onSave({
+      ...normalizeShoppingItemDetails(item ?? {}),
       name: name.trim(),
       quantity: quantity || null,
       unitSymbol: item?.unitSymbol ?? null,
       unitName: item?.unitName ?? null,
-      notes: notes || null,
+      details: details || null,
       categoryName: item?.categoryName ?? null,
       categoryColor: item?.categoryColor ?? null,
       phaseId: phaseId || null,
@@ -82,8 +84,8 @@ function ShoppingItemDialog({
             <Input value={quantity} onChange={e => setQuantity(e.target.value)} placeholder="z.B. 500g oder VARMenge" />
           </div>
           <div className="space-y-1.5">
-            <Label>{t("plankiste:items.notes", "Notiz")}</Label>
-            <Textarea value={notes} onChange={e => setNotes(e.target.value)} rows={2} />
+            <Label htmlFor="plansack-item-details">{t("plankiste:items.details")}</Label>
+            <Textarea id="plansack-item-details" value={details} onChange={e => setDetails(e.target.value)} placeholder={t("plankiste:items.detailsPlaceholder")} className="text-sm h-24 min-h-24 max-h-60 resize-y overflow-y-auto" rows={3} />
           </div>
           {phases.length > 0 && (
             <div className="space-y-1.5">
@@ -347,7 +349,7 @@ export function PlansackEditor({
   // Lokaler Draft-State des Snapshots
   const [draft, setDraft] = useState<PlanBagSnapshot>(() => ({
     ...initialSnapshot,
-    shoppingItems: initialSnapshot.shoppingItems ?? [],
+    shoppingItems: (initialSnapshot.shoppingItems ?? []).map(normalizeShoppingItemDetails),
     taskItems: initialSnapshot.taskItems ?? [],
     phases: initialSnapshot.phases ?? [],
     variables: initialSnapshot.variables ?? [],
@@ -376,7 +378,7 @@ export function PlansackEditor({
   }, []);
 
   const handleSave = () => {
-    updateFull.mutate({ bagItemId, snapshot: draft });
+    updateFull.mutate({ bagItemId, snapshot: { ...draft, shoppingItems: (draft.shoppingItems ?? []).map(normalizeShoppingItemDetails) } });
   };
 
   // ─── Shopping Items ──────────────────────────────────────────────────────
@@ -429,7 +431,7 @@ export function PlansackEditor({
   };
 
   const phases = draft.phases ?? [];
-  const shoppingItems = draft.shoppingItems ?? [];
+  const shoppingItems = (draft.shoppingItems ?? []).map(normalizeShoppingItemDetails);
   const taskItems = draft.taskItems ?? [];
   const variables = (draft.variables ?? []) as PlanVariable[];
   const enableVariables = draft.enableVariables ?? false;
@@ -561,9 +563,9 @@ export function PlansackEditor({
                         {enableVariables ? <VarText text={item.quantity} variables={variables} /> : item.quantity}
                       </span>
                     )}
-                    {item.notes && (
-                      <p className="text-xs text-muted-foreground truncate">
-                        {enableVariables ? <VarText text={item.notes} variables={variables} /> : item.notes}
+                    {item.details && (
+                      <p className="text-xs text-muted-foreground whitespace-pre-wrap break-words max-h-48 overflow-y-auto">
+                        {enableVariables ? <VarText text={item.details} variables={variables} /> : item.details}
                       </p>
                     )}
                   </div>

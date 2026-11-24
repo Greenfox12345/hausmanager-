@@ -14,6 +14,7 @@ import { eq, and, inArray, desc, asc } from "drizzle-orm";
 import { wouldCreatePrerequisiteCycle, type TaskDependencyEdge } from "../../shared/taskDependencies";
 import { resolveProjectVariableQuantity } from "../../shared/projectVariableQuantity";
 import { analyseProjectVariableAvailability, isProjectRuntimeInputVariable, planTaskKey } from "../../shared/projectVariableAvailability";
+import { normalizeShoppingItemDetails } from "../../shared/shoppingDetails";
 import {
   planTemplates,
   planTemplateShoppingItems,
@@ -25,6 +26,13 @@ import {
   type ProjectPlanShoppingItem,
   type ProjectPlanTaskItem,
 } from "../../drizzle/schema";
+
+/** Alt-JSON beim Lesen verlustfrei vereinheitlichen; Updates dürfen details ausdrücklich leeren. */
+function normalizePlanShoppingItems(items: ProjectPlanShoppingItem[], isUpdate = false) {
+  return items.map(item => normalizeShoppingItemDetails(
+    isUpdate && item.details === "" ? { ...item, notes: undefined } : item,
+  ));
+}
 
 /** Resolve the member name for a given memberId (householdMembers.id). */
 async function getMemberName(memberId: number): Promise<string> {
@@ -248,7 +256,12 @@ export const projectsRouter = router({
         .where(inArray(projectsExtended.id, projectIds))
         .orderBy(desc(projectsExtended.createdAt));
 
-      return projectList;
+      return projectList.map(project => ({
+        ...project,
+        planShoppingItems: Array.isArray(project.planShoppingItems)
+          ? normalizePlanShoppingItems(project.planShoppingItems)
+          : project.planShoppingItems,
+      }));
     }),
 
   // Create a new project
@@ -852,7 +865,7 @@ export const planProjectsRouter = router({
           quantity: item.quantity ?? undefined,
           unitId: item.unitId ?? undefined,
           categoryId: item.categoryId ?? undefined,
-          notes: item.notes ?? undefined,
+          details: normalizeShoppingItemDetails(item).details,
           phaseId: (item as any).phaseId ?? undefined,
           sortOrder: item.sortOrder ?? idx,
         })) as ProjectPlanShoppingItem[],
@@ -902,7 +915,9 @@ export const planProjectsRouter = router({
       const updateData: Record<string, any> = {};
       if (input.planPhases !== undefined) updateData.planPhases = input.planPhases;
       if (input.planVariables !== undefined) updateData.planVariables = input.planVariables;
-      if (input.planShoppingItems !== undefined) updateData.planShoppingItems = input.planShoppingItems;
+      if (input.planShoppingItems !== undefined) updateData.planShoppingItems = Array.isArray(input.planShoppingItems)
+        ? normalizePlanShoppingItems(input.planShoppingItems, true)
+        : input.planShoppingItems;
       if (input.planTaskItems !== undefined) updateData.planTaskItems = input.planTaskItems;
       if (input.enableVariables !== undefined) updateData.enableVariables = input.enableVariables;
       await db.update(projectsExtended).set(updateData).where(eq(projectsExtended.id, input.projectId));
@@ -936,7 +951,7 @@ export const planProjectsRouter = router({
       const phases = (project.planPhases ?? []) as Array<{ id: string; name: string; color: string; order: number; status?: string }>;
       const phasesToStart = input.phasesToStart ?? null;
       const taskItemsList = (project.planTaskItems ?? []) as ProjectPlanTaskItem[];
-      const shoppingItemsList = (project.planShoppingItems ?? []) as ProjectPlanShoppingItem[];
+      const shoppingItemsList = normalizePlanShoppingItems((project.planShoppingItems ?? []) as ProjectPlanShoppingItem[]);
       const variableAvailability = assertStartedItemsHaveAvailableVariables(updatedVariables, phases, taskItemsList, shoppingItemsList, phasesToStart);
       const updatedPhases = phases.map(ph => ({
         ...ph,
@@ -986,7 +1001,7 @@ export const planProjectsRouter = router({
           categoryId: item.categoryId ?? null,
           quantity: resolveVarQuantity(item.quantity, updatedVariables),
           unitId: item.unitId ?? null,
-          notes: item.notes ?? null,
+          details: item.details,
           addedBy: input.memberId,
           isCompleted: false,
         });
@@ -1046,7 +1061,7 @@ export const planProjectsRouter = router({
       }
       const phases = (project.planPhases ?? []) as Array<{ id: string; name: string; color: string; order: number; status?: string }>;
       const taskItemsList = (project.planTaskItems ?? []) as ProjectPlanTaskItem[];
-      const shoppingItemsList = (project.planShoppingItems ?? []) as ProjectPlanShoppingItem[];
+      const shoppingItemsList = normalizePlanShoppingItems((project.planShoppingItems ?? []) as ProjectPlanShoppingItem[]);
       const variableAvailability = assertStartedItemsHaveAvailableVariables(updatedVariables, phases, taskItemsList, shoppingItemsList, [input.phaseId]);
       const updatedPhases = phases.map(ph => ph.id === input.phaseId ? { ...ph, status: "active" as const } : ph);
       if (input.variableValues && Object.keys(input.variableValues).length > 0) {
@@ -1089,7 +1104,7 @@ export const planProjectsRouter = router({
           categoryId: item.categoryId ?? null,
           quantity: resolveVarQuantity(item.quantity, updatedVariables),
           unitId: item.unitId ?? null,
-          notes: item.notes ?? null,
+          details: item.details,
           addedBy: input.memberId,
           isCompleted: false,
         });
@@ -1124,7 +1139,7 @@ export const planProjectsRouter = router({
         (project.planVariables ?? []) as PlanVariable[],
         phases,
         planItems,
-        (project.planShoppingItems ?? []) as ProjectPlanShoppingItem[],
+        normalizePlanShoppingItems((project.planShoppingItems ?? []) as ProjectPlanShoppingItem[]),
       );
       await db.update(projectsExtended).set({
         planPhases: updatedPhases as PlanPhase[],
@@ -1250,7 +1265,7 @@ export const planProjectsRouter = router({
         variables,
         (project.planPhases ?? []) as PlanPhase[],
         updatedPlanItems,
-        (project.planShoppingItems ?? []) as ProjectPlanShoppingItem[],
+        normalizePlanShoppingItems((project.planShoppingItems ?? []) as ProjectPlanShoppingItem[]),
       );
       await db.update(projectsExtended).set({ planTaskItems: updatedPlanItems }).where(eq(projectsExtended.id, input.projectId));
       for (const projectTask of projectTasks.filter((task: any) => task.projectIds?.includes(input.projectId))) {
@@ -1271,7 +1286,12 @@ export const planProjectsRouter = router({
     .query(async ({ input }) => {
       const db = (await getDb())!;
       const [project] = await db.select().from(projectsExtended).where(eq(projectsExtended.id, input.projectId));
-      return project ?? null;
+      return project ? {
+        ...project,
+        planShoppingItems: Array.isArray(project.planShoppingItems)
+          ? normalizePlanShoppingItems(project.planShoppingItems)
+          : project.planShoppingItems,
+      } : null;
     }),
 
   /** Aktuelle Variablen mehrerer Projekte für reine Anzeigezwecke laden */

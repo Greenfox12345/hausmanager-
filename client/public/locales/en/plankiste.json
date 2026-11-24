@@ -74,7 +74,9 @@
     "name": "Name",
     "namePlaceholder": "Item name",
     "quantity": "Quantity",
-    "notes": "Note (optional)",
+    "details": "Details",
+    "detailsPlaceholder": "Item details (optional)",
+    "notes": "Item details (optional)",
     "category": "Category",
     "title": "Shopping items"
   },

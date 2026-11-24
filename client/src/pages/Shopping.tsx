@@ -24,6 +24,7 @@ import { getCurrentLanguage } from "@/lib/i18n";
 import { DatePickerInput } from "@/components/DatePickerInput";
 import { PlanActiveBanner } from "@/components/PlanActiveBanner";
 import { ProjectVarText } from "@/components/ProjectVarText";
+import { mergeShoppingDetails } from "@shared/shoppingDetails";
 
 // Helper function to normalize photoUrls to object format
 const normalizePhotoUrls = (photoUrls: any): Array<{ url: string; filename: string }> => {
@@ -51,7 +52,6 @@ export default function Shopping() {
   // Tutorial wird über DemoBanner gesteuert (kein lokaler State mehr nötig)
   const [newItemName, setNewItemName] = useState("");
   const [newItemDetails, setNewItemDetails] = useState("");
-  const [newItemNotes, setNewItemNotes] = useState("");
   const [newItemCategoryId, setNewItemCategoryId] = useState<number | null>(null);
   const [newItemPhotoUrls, setNewItemPhotoUrls] = useState<{url: string, filename: string}[]>([]);
   const [newItemNeededBy, setNewItemNeededBy] = useState(""); // ISO-Datum-String für Datumseingabe
@@ -69,14 +69,13 @@ export default function Shopping() {
   const [editingItemId, setEditingItemId] = useState<number | null>(null);
   const [editItemName, setEditItemName] = useState("");
   const [editItemCategoryId, setEditItemCategoryId] = useState<number | null>(null);
-  const [editItemQuantity, setEditItemQuantity] = useState("");
+  const [editItemDetails, setEditItemDetails] = useState("");
   const [editItemPhotoUrls, setEditItemPhotoUrls] = useState<{url: string, filename: string}[]>([]);
   const [editItemNeededBy, setEditItemNeededBy] = useState(""); // ISO-Datum-String für Datumseingabe
   const [editItemNumQuantity, setEditItemNumQuantity] = useState<number | null>(null);
   const [editItemUnitId, setEditItemUnitId] = useState<number | null>(null);
   const [editItemProjectId, setEditItemProjectId] = useState<number | null>(null);
   const [editItemTaskId, setEditItemTaskId] = useState<number | null>(null);
-  const [editItemNotes, setEditItemNotes] = useState("");
   const [isUploadingEditItemPhoto, setIsUploadingEditItemPhoto] = useState(false);
   
   // Category management state
@@ -113,10 +112,12 @@ export default function Shopping() {
   const [detailItem, setDetailItem] = useState<any>(null);
 
   const utils = trpc.useUtils();
-  const { data: items = [], isLoading } = trpc.shopping.list.useQuery(
+  const { data: storedItems = [], isLoading } = trpc.shopping.list.useQuery(
     { householdId: household?.householdId ?? 0 },
     { enabled: !!household }
   );
+
+  const items = storedItems.map((item) => ({ ...item, details: mergeShoppingDetails(item.details, item.notes), notes: null }));
 
   const { data: categories = [] } = trpc.shopping.listCategories.useQuery(
     { householdId: household?.householdId ?? 0 },
@@ -170,7 +171,6 @@ export default function Shopping() {
       utils.shopping.list.invalidate();
       setNewItemName("");
       setNewItemDetails("");
-      setNewItemNotes("");
       setNewItemPhotoUrls([]);
       setNewItemNeededBy("");
       setNewItemCategoryId(null);
@@ -384,8 +384,7 @@ export default function Shopping() {
       memberId: member.memberId,
       name: newItemName.trim(),
       categoryId: newItemCategoryId,
-      details: newItemDetails.trim() || undefined,
-      notes: newItemNotes.trim() || undefined,
+      details: newItemDetails,
       photoUrls: newItemPhotoUrls.length > 0 ? newItemPhotoUrls : undefined,
       neededBy: newItemNeededBy ? new Date(newItemNeededBy).getTime() : null,
       quantity: newItemQuantity,
@@ -439,7 +438,7 @@ export default function Shopping() {
     setEditingItemId(item.id);
     setEditItemName(item.name);
     setEditItemCategoryId(item.categoryId);
-    setEditItemQuantity(item.details || "");
+    setEditItemDetails(mergeShoppingDetails(item.details, item.notes));
     setEditItemPhotoUrls(normalizePhotoUrls(item.photoUrls));
     // neededBy: Unix-Timestamp (ms) → ISO-Datum-String für <input type="date">
     setEditItemNeededBy(item.neededBy ? new Date(item.neededBy).toISOString().split("T")[0] : "");
@@ -448,7 +447,6 @@ export default function Shopping() {
     setEditItemUnitId(item.unitId ?? null);
     setEditItemProjectId(item.projectId ?? null);
     setEditItemTaskId(item.taskId ?? null);
-    setEditItemNotes(item.notes || "");
     setShowEditDialog(true);
   };
 
@@ -502,8 +500,7 @@ export default function Shopping() {
       memberId: member.memberId,
       name: editItemName.trim(),
       categoryId: editItemCategoryId,  // null = Kategorie entfernen, undefined = nicht geändert
-      details: editItemQuantity.trim() || undefined,
-      notes: editItemNotes.trim() || undefined,
+      details: editItemDetails,
       photoUrls: editItemPhotoUrls.length > 0 ? editItemPhotoUrls : undefined,
       neededBy: editItemNeededBy ? new Date(editItemNeededBy).getTime() : null,
       quantity: editItemNumQuantity,
@@ -740,7 +737,7 @@ export default function Shopping() {
 
   return (
     <AppLayout>
-      <div className="container py-6 max-w-4xl pb-36">
+      <div className="container py-6 max-w-4xl pb-44">
         <PageHeader
           icon={ShoppingBag}
           iconColor="text-primary"
@@ -769,11 +766,13 @@ export default function Shopping() {
               {newItemName.trim() && (
                 <div className="space-y-2">
                   <Label htmlFor="itemDetails">{t("shopping:fields.details", "Details")}</Label>
-                  <Input
+                  <Textarea
                     id="itemDetails"
-                    placeholder={t("shopping:fields.detailsPlaceholder", "z.B. 2x, 500g, Bio...")}
+                    placeholder={t("shopping:fields.detailsPlaceholder")}
                     value={newItemDetails}
                     onChange={(e) => setNewItemDetails(e.target.value)}
+                    rows={3}
+                    className="min-h-[72px] max-h-36 resize-y overflow-y-auto leading-relaxed"
                   />
                 </div>
               )}
@@ -894,17 +893,6 @@ export default function Shopping() {
                           onChange={setNewItemNeededBy}
                         />
                       </div>
-                      {/* Notiz */}
-                      <div className="space-y-2">
-                        <Label htmlFor="itemNotes">{t("shopping:fields.notes", "Notiz")} <span className="text-muted-foreground text-xs">({t("common:labels.optional", "optional")})</span></Label>
-                        <Textarea
-                          id="itemNotes"
-                          placeholder={t("shopping:fields.notesPlaceholder", "Zusätzliche Hinweise zum Artikel...")}
-                          value={newItemNotes}
-                          onChange={(e) => setNewItemNotes(e.target.value)}
-                          rows={2}
-                        />
-                      </div>
                     </div>
                   )}
                 </div>
@@ -999,10 +987,9 @@ export default function Shopping() {
                           </span>
                         )}
                       </div>
-                      {(item.details || item.notes) && (
-                        <div className="mt-1.5 space-y-1 border-l-2 border-muted pl-2 text-xs text-muted-foreground leading-relaxed">
+                      {item.details && (
+                        <div className="mt-1.5 space-y-1 border-l-2 border-muted pl-2 text-xs text-muted-foreground leading-relaxed whitespace-pre-wrap break-words">
                           {item.details && <p><span className="font-medium text-foreground/80">{t("shopping:fields.details", "Details")}:</span> {renderItemProjectText(item, item.details)}</p>}
-                          {item.notes && <p className="italic"><span className="font-medium not-italic text-foreground/80">{t("shopping:fields.notes", "Notiz")}:</span> {renderItemProjectText(item, item.notes)}</p>}
                         </div>
                       )}
                       {item.photoUrls && item.photoUrls.length > 0 && (() => {
@@ -1045,9 +1032,9 @@ export default function Shopping() {
         {/* Category Management Section */}
         <Card className="mt-8 shadow-md">
           <CardHeader>
-            <div className="flex items-center justify-between">
+            <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
               <CardTitle className="text-lg">{t("shopping:manageCategories", "Kategorien verwalten")}</CardTitle>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <ManageUnitsDialog householdId={household.householdId} />
                 <Button
                   variant="outline"
@@ -1125,11 +1112,11 @@ export default function Shopping() {
       {/* Edit Item Dialog */}
       <Dialog open={showEditDialog} onOpenChange={setShowEditDialog}>
         <DialogContent className="sm:max-w-lg max-h-[90dvh] flex flex-col">
-          <DialogHeader>
+          <DialogHeader className="shrink-0">
             <DialogTitle>{t("shopping:editItem", "Artikel bearbeiten")}</DialogTitle>
           </DialogHeader>
-          <form onSubmit={handleEditItem} className="min-h-0 flex flex-col">
-            <div className="space-y-3 py-3 pr-1 overflow-y-auto min-h-0 max-h-[calc(90dvh-9rem)]">
+          <form onSubmit={handleEditItem} className="min-h-0 flex-1 flex flex-col overflow-hidden">
+            <div className="space-y-3 py-3 pr-1 overflow-y-auto min-h-0 flex-1">
               <div className="space-y-2">
                 <Label htmlFor="editItemName">{t("shopping:fields.itemName", "Artikelname")}</Label>
                 <Input
@@ -1164,12 +1151,12 @@ export default function Shopping() {
                 </Select>
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="editItemQuantity">{t("shopping:fields.details", "Details")} ({t("common:labels.optional")})</Label>
+                <Label htmlFor="editItemDetails">{t("shopping:fields.details", "Details")} ({t("common:labels.optional")})</Label>
                 <Textarea
-                  id="editItemQuantity"
-                  placeholder="z.B. Bio, frisch..."
-                  value={editItemQuantity}
-                  onChange={(e) => setEditItemQuantity(e.target.value)}
+                  id="editItemDetails"
+                  placeholder={t("shopping:fields.detailsPlaceholder")}
+                  value={editItemDetails}
+                  onChange={(e) => setEditItemDetails(e.target.value)}
                   rows={3}
                   className="min-h-[72px] max-h-36 resize-y overflow-y-auto leading-relaxed"
                 />
@@ -1226,19 +1213,8 @@ export default function Shopping() {
                   onChange={setEditItemNeededBy}
                 />
               </div>
-              <div className="space-y-2">
-                <Label htmlFor="editItemNotes">{t("shopping:fields.notes", "Notiz")} <span className="text-muted-foreground text-xs">({t("common:labels.optional", "optional")})</span></Label>
-                <Textarea
-                  id="editItemNotes"
-                  placeholder={t("shopping:fields.notesPlaceholder", "Zusätzliche Hinweise zum Artikel...")}
-                  value={editItemNotes}
-                  onChange={(e) => setEditItemNotes(e.target.value)}
-                  rows={2}
-                  className="max-h-28 resize-y overflow-y-auto"
-                />
-              </div>
             </div>
-            <DialogFooter>
+            <DialogFooter className="shrink-0 pt-3">
               <Button
                 type="button"
                 variant="outline"
@@ -1635,7 +1611,7 @@ export default function Shopping() {
 
       {/* Item Detail Dialog */}
       <Dialog open={showDetailDialog} onOpenChange={setShowDetailDialog}>
-        <DialogContent>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{t("shopping:itemDetails", "Artikel-Details")}</DialogTitle>
           </DialogHeader>
@@ -1657,13 +1633,6 @@ export default function Shopping() {
                 <div>
                   <Label className="text-muted-foreground">{t("shopping:fields.details", "Details")}</Label>
                   <p className="text-sm whitespace-pre-wrap">{renderItemProjectText(detailItem, detailItem.details)}</p>
-                </div>
-              )}
-
-              {detailItem.notes && (
-                <div>
-                  <Label className="text-muted-foreground">{t("shopping:fields.notes", "Notiz")}</Label>
-                  <p className="text-sm whitespace-pre-wrap italic">{renderItemProjectText(detailItem, detailItem.notes)}</p>
                 </div>
               )}
 
@@ -1754,10 +1723,10 @@ export default function Shopping() {
       {/* Fixierte Aktions-Bar über der Tab-Navigation – nur sichtbar wenn Artikel ausgewählt */}
       {selectedItemIds.size > 0 && (
         <div className="fixed bottom-16 left-0 right-0 z-40 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 border-t shadow-lg">
-          <div className="container max-w-2xl mx-auto px-4 py-2 flex gap-2">
+          <div className="container max-w-2xl mx-auto px-4 py-2 flex flex-col gap-2 sm:flex-row">
             <Button
               onClick={() => setShowCompleteDialog(true)}
-              className="flex-1"
+              className="w-full min-w-0 h-auto whitespace-normal py-2 sm:flex-1"
               size="sm"
             >
               <ShoppingCart className="mr-2 h-4 w-4" />
@@ -1767,7 +1736,7 @@ export default function Shopping() {
               onClick={handleOpenTaskDialog}
               variant="outline"
               size="sm"
-              className="shrink-0"
+              className="w-full shrink-0 sm:w-auto"
             >
               <ShoppingCart className="mr-2 h-4 w-4" />
               {t("shopping:organizeAsTask", "Als Aufgabe")}

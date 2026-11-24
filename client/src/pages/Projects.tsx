@@ -53,6 +53,7 @@ import { evaluateFormula, parseVarAssignment, mergeVarsFromText, type PlanVariab
 import { canDirectlyManageTask } from "../../../shared/taskPermissions";
 import { topoSortTasks } from "@/lib/varParser";
 import { analyseProjectVariableAvailability, isProjectRuntimeInputVariable, planTaskKey } from "../../../shared/projectVariableAvailability";
+import { normalizeShoppingItemDetails } from "../../../shared/shoppingDetails";
 
 type EditableProjectPhase = {
   id: string;
@@ -188,6 +189,7 @@ function ProjectPlanSection({ projectId, householdId, memberId }: { projectId: n
 
   const storedVariables = ((project as any)?.planVariables ?? []) as PlanVariable[];
   const storedPlanTasks = ((project as any)?.planTaskItems ?? []) as Array<{ id?: number; taskId?: number; name?: string; description?: string | null; variableInputNames?: string[] }>;
+  const shoppingItemsList = useMemo(() => (project?.planShoppingItems ?? []).map(normalizeShoppingItemDetails), [project?.planShoppingItems]);
   const projectTasksForRecognition = currentProjectTasks.filter((task: any) => task.projectIds?.includes(projectId));
   const inputTaskByVariableName = useMemo(() => {
     const mapping: Record<string, number> = {};
@@ -216,8 +218,11 @@ function ProjectPlanSection({ projectId, householdId, memberId }: { projectId: n
         });
       }
     }
+    for (const item of shoppingItemsList) {
+      merged = mergeVarsFromText(`${item.name ?? ""} ${item.quantity ?? ""} ${item.details}`, merged);
+    }
     return merged;
-  }, [storedVariables, storedPlanTasks, projectTasksForRecognition]);
+  }, [storedVariables, storedPlanTasks, projectTasksForRecognition, shoppingItemsList]);
 
   useEffect(() => {
     if (!project || !project.enableVariables) return;
@@ -231,7 +236,6 @@ function ProjectPlanSection({ projectId, householdId, memberId }: { projectId: n
 
   const phases = (project.planPhases ?? []) as Array<{ id: string; name: string; color: string; order: number; status?: string }>;
   const variables = recognizedProjectVariables;
-  const shoppingItemsList = (project.planShoppingItems ?? []) as Array<{ name: string; quantity?: string; notes?: string; phaseId?: string }>;
   const taskItemsList = (project.planTaskItems ?? []) as Array<{ name: string; description?: string; phaseId?: string; daysOffset?: number }>;
   const enableVariables = project.enableVariables ?? false;
   const isActive = project.status !== "planning";
@@ -289,7 +293,7 @@ function ProjectPlanSection({ projectId, householdId, memberId }: { projectId: n
       : [...taskItemsList.filter(t => !(t as any).phaseId), ...shoppingItemsList.filter(s => !(s as any).phaseId)];
     const usedVarNames = new Set<string>();
     for (const item of phaseItems) {
-      const texts = [item.name, (item as any).description, (item as any).quantity, (item as any).notes].filter(Boolean);
+      const texts = [item.name, (item as any).description, (item as any).quantity, (item as any).details].filter(Boolean);
       for (const text of texts) {
         const matches = (text as string).match(/VAR([A-Za-zÄÖÜäöüß][A-Za-z0-9ÄÖÜäöüß_]*)/g) ?? [];
         for (const m of matches) usedVarNames.add(m.slice(3));
@@ -666,9 +670,12 @@ function ProjectPlanSection({ projectId, householdId, memberId }: { projectId: n
                 {shoppingItemsList.map((item, idx) => {
                   const phase = getPhase((item as any).phaseId);
                   return (
-                    <div key={idx} className="flex items-center gap-2 text-xs">
-                      {phase && <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: phase.color }} />}
-                      <span className="flex-1">{enableVariables ? <VarText text={item.name} variables={calculatedVariables} /> : item.name}</span>
+                    <div key={idx} className="flex items-start gap-2 text-xs">
+                      {phase && <span className="w-2 h-2 rounded-full flex-shrink-0 mt-0.5" style={{ background: phase.color }} />}
+                      <div className="flex-1 min-w-0">
+                        <span>{enableVariables ? <VarText text={item.name} variables={calculatedVariables} /> : item.name}</span>
+                        {item.details && <p className="text-muted-foreground mt-0.5 whitespace-pre-wrap break-words max-h-48 overflow-y-auto">{enableVariables ? <VarText text={item.details} variables={calculatedVariables} /> : item.details}</p>}
+                      </div>
                       {item.quantity && <span className="text-muted-foreground font-mono">{enableVariables ? <VarText text={item.quantity} variables={calculatedVariables} /> : item.quantity}</span>}
                     </div>
                   );

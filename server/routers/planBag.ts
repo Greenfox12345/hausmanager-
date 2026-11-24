@@ -5,8 +5,22 @@ import { planBagItems, planBagShares, planTemplates, planTemplateShoppingItems, 
 import type { PlanBagSnapshot } from "../../drizzle/schema";
 import { eq, and } from "drizzle-orm";
 import crypto from "crypto";
+import { normalizeShoppingItemDetails } from "../../shared/shoppingDetails";
 
 // ─── Snapshot-Helfer ──────────────────────────────────────────────────────────
+
+/** Nur Einkaufsartikel normalisieren; Aufgaben und alle übrigen Snapshotdaten bleiben unverändert. */
+function normalizeSnapshot(snapshot: PlanBagSnapshot, isUpdate = false): PlanBagSnapshot {
+  return {
+    ...snapshot,
+    ...(Array.isArray(snapshot.shoppingItems) ? {
+      shoppingItems: snapshot.shoppingItems.map(item => normalizeShoppingItemDetails(
+        // Im Update bedeutet ein explizites leeres details wirklich Leeren, auch bei alten Clientdaten.
+        isUpdate && item.details === "" ? { ...item, notes: undefined } : item,
+      )),
+    } : {}),
+  };
+}
 
 async function buildSnapshot(templateId: number): Promise<PlanBagSnapshot | null> {
   const db = (await getDb())!;
@@ -34,7 +48,7 @@ async function buildSnapshot(templateId: number): Promise<PlanBagSnapshot | null
       quantity: i.quantity ?? null,
       unitSymbol: null,
       unitName: null,
-      notes: i.notes ?? null,
+      details: normalizeShoppingItemDetails(i).details,
       categoryName: null,
       categoryColor: null,
       phaseId: (i as any).phaseId ?? null,
@@ -83,6 +97,7 @@ async function buildSnapshot(templateId: number): Promise<PlanBagSnapshot | null
 
 async function importSnapshot(snapshot: PlanBagSnapshot, householdId: number, memberId: number): Promise<number> {
   const db = (await getDb())!;
+  snapshot = normalizeSnapshot(snapshot);
   const [result] = await db.insert(planTemplates).values({
     householdId,
     name: snapshot.name,
@@ -101,7 +116,7 @@ async function importSnapshot(snapshot: PlanBagSnapshot, householdId: number, me
         templateId,
         name: item.name,
         quantity: item.quantity ?? null,
-        notes: item.notes ?? null,
+        details: item.details ?? "",
         sortOrder: item.sortOrder ?? 0,
       });
     }
@@ -170,7 +185,7 @@ export const planBagRouter = router({
       const result = await Promise.all(items.map(async item => {
         const shares = await db.select().from(planBagShares)
           .where(eq(planBagShares.bagItemId, item.id));
-        return { ...item, shares };
+        return { ...item, snapshot: normalizeSnapshot(item.snapshot as PlanBagSnapshot), shares };
       }));
       return result;
     }),
@@ -208,7 +223,7 @@ export const planBagRouter = router({
         .where(and(eq(planBagItems.id, input.bagItemId), eq(planBagItems.userId, ctx.user.id)));
       if (!item) throw new Error("Nicht gefunden");
       // Snapshot-Name und -Beschreibung aktualisieren
-      const currentSnapshot = item.snapshot as PlanBagSnapshot;
+      const currentSnapshot = normalizeSnapshot(item.snapshot as PlanBagSnapshot);
       const updatedSnapshot: PlanBagSnapshot = {
         ...currentSnapshot,
         name: input.name,
@@ -231,7 +246,7 @@ export const planBagRouter = router({
         .where(and(eq(planBagItems.id, input.bagItemId), eq(planBagItems.userId, ctx.user.id)));
       if (!item) throw new Error("Nicht gefunden");
       await db.update(planBagItems)
-        .set({ snapshot: input.snapshot as PlanBagSnapshot, updatedAt: new Date() })
+        .set({ snapshot: normalizeSnapshot(input.snapshot as PlanBagSnapshot, true), updatedAt: new Date() })
         .where(and(eq(planBagItems.id, input.bagItemId), eq(planBagItems.userId, ctx.user.id)));
       return { ok: true };
     }),
@@ -281,7 +296,7 @@ export const planBagRouter = router({
       if (share.expiresAt && share.expiresAt < new Date()) throw new Error("Link abgelaufen");
       const [item] = await db.select().from(planBagItems).where(eq(planBagItems.id, share.bagItemId));
       if (!item) throw new Error("Vorlage nicht mehr verfügbar");
-      return { snapshot: item.snapshot as PlanBagSnapshot, shareId: share.id };
+      return { snapshot: normalizeSnapshot(item.snapshot as PlanBagSnapshot), shareId: share.id };
     }),
 
   importFromShare: protectedProcedure

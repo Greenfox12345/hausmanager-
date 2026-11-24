@@ -1,7 +1,11 @@
+import { mergeShoppingDetails } from "./shoppingDetails";
+
 export type ShoppingInventorySource = {
   id: number;
   name: string;
   details?: string | null;
+  /** Nur für Einkaufsdaten aus älteren Versionen. */
+  notes?: string | null;
   categoryId: number | null;
   photoUrls?: unknown;
   quantity?: string | null;
@@ -34,7 +38,7 @@ function normalizePhotos(value: unknown): ShoppingInventoryDraft["photoUrls"] {
 
 /** Eigenständiger Entwurf: keine Änderungen am ursprünglichen Einkaufsartikel. */
 export function createShoppingInventoryDraft(item: ShoppingInventorySource, fallbackCategoryId = 0): ShoppingInventoryDraft {
-  const details = item.details ?? "";
+  const details = mergeShoppingDetails(item.details, item.notes);
   return {
     name: item.name,
     categoryId: item.categoryId || fallbackCategoryId,

@@ -74,7 +74,9 @@
     "name": "Ad",
     "namePlaceholder": "Öğe adı",
     "quantity": "Miktar",
-    "notes": "Not (isteğe bağlı)",
+    "details": "Detaylar",
+    "detailsPlaceholder": "Ürün detayları (isteğe bağlı)",
+    "notes": "Ürün detayları (isteğe bağlı)",
     "category": "Kategori",
     "title": "Alışveriş öğeleri"
   },

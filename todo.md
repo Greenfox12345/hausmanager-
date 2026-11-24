@@ -3976,3 +3976,13 @@
 - [x] Leere Originaldetails ohne Hinweis behandeln und Entwürfe beim Abwählen bzw. Schließen zurücksetzen; Originaldaten nicht durch die Detailbearbeitung verändern
 - [x] Neue Texte in allen sieben Sprachen ergänzen und Auswahl-, Bearbeitungs-, Leerungs- sowie Router-Speicherpfade datenbankfrei testen
 - [x] Vollständige Testsuite, TypeScript, Übersetzungen und Produktionsbuild prüfen; temporäre UI-Testansicht entfernen und Checkpoint speichern
+
+## Einkaufsartikel einheitlich mit Details (2026-11-24)
+- [x] Einkaufsliste, Plankiste, gestartete Planartikel, Plansack und Projekte auf das gemeinsame fachliche Feld Details umstellen; Termin-, Rotations- und Rückgabenotizen unverändert lassen
+- [x] Vorhandene Einkaufsdetails und Notizen verlustfrei mit Absatztrennung vereinen, gleiche Texte nicht doppeln und Alt-Snapshots ohne Verlust anderer Eigenschaften lesen
+- [x] Die bisherige VARCHAR(100)-Spalte und alle anschließenden Detailspalten auf MEDIUMTEXT erweitern; geprüfte Migration ohne Spalten- oder Artikellöschung anwenden und aggregierte Datenintegrität vor/nach der Zusammenführung abgleichen
+- [x] Mehrzeilige, scrollbar bedienbare Formulare und einheitliche Detailanzeigen ergänzen; alle Plan-/Projekt-/Plansack-Übertragungen, Variablenerkennung sowie Inventarübernahme konsistent halten; mobile Aktionsleisten umbrechen und Dialogkopf/-fuß von den scrollbaren Eingaben trennen
+- [x] Bewusstes Leeren dauerhaft speichern, ohne alte Notizen wiederherzustellen; den vorhandenen orangefarbenen Inventarhinweis und bearbeitete Entwürfe erhalten
+- [x] Vollständige Einkaufsdetails im Abschluss-Verlauf speichern und anzeigen; alte Metadaten kompatibel lesen und neue Beschriftungen in sieben Sprachen ergänzen
+- [x] Zusammenführungs-, Langtext-, Leerungs-, Transfer- und Variablenregressionen sowie komplette datenbankfreie Testsuite, TypeScript, Übersetzungen und Produktionsbuild erfolgreich prüfen (651 Tests in 61 Dateien)
+- [x] Mobile Formularprüfung abschließen, temporären Testeinstieg vollständig entfernen und abschließenden Checkpoint speichern (46/46 Prüfungen im abschließenden 360×800-Handylauf erfolgreich)

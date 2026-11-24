@@ -29,6 +29,7 @@ import {
   shoppingTaskLinked,
   shoppingTaskUnlinked,
 } from "../activityTexts";
+import { mergeShoppingDetails } from "../../shared/shoppingDetails";
 
 type Lang = "de" | "en" | "es" | "fr" | "zh" | "tr" | "ar";
 
@@ -221,17 +222,18 @@ export const shoppingRouter = router({
       const unitNames = new Map(units.map((unit) => [unit.id, unit.symbol || unit.name]));
       const completedItems = items
         .filter((item) => input.itemIds.includes(item.id))
-        .map((item) => ({ name: item.name, quantity: item.quantity ?? null, unit: item.unitId ? unitNames.get(item.unitId) ?? null : null, details: item.details ?? null }));
+        .map((item) => ({ name: item.name, quantity: item.quantity ?? null, unit: item.unitId ? unitNames.get(item.unitId) ?? null : null, details: mergeShoppingDetails(item.details, item.notes) }));
 
       // Transfer items to inventory if requested
       if (input.itemsToInventory && input.itemsToInventory.length > 0) {
         for (const invItem of input.itemsToInventory) {
+          const sourceItem = items.find((item) => item.id === invItem.itemId);
           await addInventoryItem({
             householdId: input.householdId,
             memberId: input.memberId,
             name: invItem.name,
             categoryId: invItem.categoryId,
-            details: invItem.details,
+            details: invItem.details ?? mergeShoppingDetails(sourceItem?.details, sourceItem?.notes),
             photoUrls: invItem.photoUrls,
             ownershipType: invItem.ownershipType,
             ownerIds: invItem.ownerIds,

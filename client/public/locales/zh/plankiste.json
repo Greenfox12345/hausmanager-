@@ -74,7 +74,9 @@
     "name": "名称",
     "namePlaceholder": "项目名称",
     "quantity": "数量",
-    "notes": "备注（可选）",
+    "details": "详情",
+    "detailsPlaceholder": "商品详情（可选）",
+    "notes": "商品详情（可选）",
     "category": "类别",
     "title": "购物项目"
   },

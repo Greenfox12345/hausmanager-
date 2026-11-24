@@ -12,6 +12,9 @@ import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import { Backpack, Download, ShoppingCart, CheckSquare, Layers, FolderKanban, AlertCircle, Loader2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { normalizeShoppingItemDetails } from "../../../shared/shoppingDetails";
+import { VarText } from "@/components/VarToken";
+import type { PlanVariable } from "@/lib/varParser";
 
 type TemplateType = "shopping" | "tasks" | "project" | "mixed";
 
@@ -81,7 +84,9 @@ export default function SharePlan() {
   const snapshot = data.snapshot;
   const type = (snapshot.type ?? "shopping") as TemplateType;
   const TypeIcon = TYPE_ICONS[type] ?? ShoppingCart;
-  const shoppingCount = snapshot.shoppingItems?.length ?? 0;
+  const shoppingItems = (snapshot.shoppingItems ?? []).map(normalizeShoppingItemDetails);
+  const shoppingCount = shoppingItems.length;
+  const variables = (snapshot.variables ?? []) as PlanVariable[];
   const taskCount = snapshot.taskItems?.length ?? 0;
 
   return (
@@ -137,10 +142,13 @@ export default function SharePlan() {
                   {t("plankiste:plansack.previewShopping")}
                 </p>
                 <div className="space-y-0.5">
-                  {snapshot.shoppingItems!.slice(0, 5).map((item, i) => (
-                    <div key={i} className="text-sm flex items-center gap-2">
-                      <span className="w-1.5 h-1.5 rounded-full bg-green-500 flex-shrink-0" />
-                      <span>{item.name}</span>
+                  {shoppingItems.slice(0, 5).map((item, i) => (
+                    <div key={i} className="text-sm flex items-start gap-2">
+                      <span className="w-1.5 h-1.5 rounded-full bg-green-500 flex-shrink-0 mt-1.5" />
+                      <div className="flex-1 min-w-0">
+                        <span>{item.name}</span>
+                        {item.details && <p className="text-xs text-muted-foreground mt-0.5 whitespace-pre-wrap break-words max-h-48 overflow-y-auto">{snapshot.enableVariables ? <VarText text={item.details} variables={variables} /> : item.details}</p>}
+                      </div>
                       {item.quantity && <span className="text-muted-foreground text-xs">{item.quantity}</span>}
                     </div>
                   ))}
