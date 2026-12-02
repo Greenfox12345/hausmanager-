@@ -3986,3 +3986,14 @@
 - [x] Vollständige Einkaufsdetails im Abschluss-Verlauf speichern und anzeigen; alte Metadaten kompatibel lesen und neue Beschriftungen in sieben Sprachen ergänzen
 - [x] Zusammenführungs-, Langtext-, Leerungs-, Transfer- und Variablenregressionen sowie komplette datenbankfreie Testsuite, TypeScript, Übersetzungen und Produktionsbuild erfolgreich prüfen (651 Tests in 61 Dateien)
 - [x] Mobile Formularprüfung abschließen, temporären Testeinstieg vollständig entfernen und abschließenden Checkpoint speichern (46/46 Prüfungen im abschließenden 360×800-Handylauf erfolgreich)
+
+## Belegfotos für Aufwände beim Einkaufsabschluss (2026-12-02)
+
+- [x] Eigene Belegfotos je Aufwand mit bestehendem Foto-Upload ergänzen; Inventarfotos getrennt erhalten.
+- [x] Einkaufsabschluss, Bilanzaufwände und ihre Verlaufsbelege gemeinsam und bei Fehlern ohne Teilbuchungen speichern.
+- [x] Optionale JSON-Referenzspalte mit geprüfter additiver Migration ergänzen; Bestandsdaten erhalten.
+- [x] Belegvorschau in Bilanz und Einkaufs-/Bilanzverlauf anzeigen; Abschlussverknüpfung und spätere Momentaufnahmen erhalten.
+- [x] Sieben Sprachen, Upload-/Abbruch-/Mehrfachklickschutz und mobile Bedienbarkeit prüfen.
+- [x] Datenbankfreie Router-/Regressionsprüfungen, TypeScript, i18n, Build und lokale Handyprüfung abschließen; Checkpoint speichern.
+
+Nachweise: Migration 0064 ergänzt ausschließlich die optionale JSON-Referenzspalte `balance_entries.photoUrls`; Typ und NULL-Zulässigkeit nach Anwendung bestätigt. 683 datenbankfreie Tests in 63 Dateien einschließlich 24 neuer echter Einkaufs-/Bilanz-Router-Mocktests und 8 Beleganzeigetests, TypeScript, i18n und Produktionsbuild erfolgreich. Echte lokale Chromium-Handyemulation (360×800) mit 34/34 Prüfungen für Upload/Entfernen, Teilfehler, Abbruch, parallele Aufwände, Speicherfehler, Doppelklick, Inventartrennung, Bilanz/Verlauf und Lightbox; keine echten API-Anfragen oder Testdatensätze. Temporäre Testansicht vollständig entfernt und main.tsx bytegenau wiederhergestellt.

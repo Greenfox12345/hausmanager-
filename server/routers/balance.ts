@@ -171,6 +171,7 @@ export const balanceRouter = router({
         action: "balance_entry_updated",
         description: formatBalanceActivityText({ language, event: "updated", memberName: responsibleMember?.memberName ?? entry.memberName, entryType: entry.entryType, amount: input.amount ?? entry.amount, minutes: input.minutes ?? entry.minutes, description: input.description ?? entry.description, sourceType: entry.sourceType, sourceLabel: entry.sourceLabel }),
         relatedItemId: input.entryId,
+        photoUrls: entry.photoUrls ?? [],
         metadata: {
           balance: {
             entryId: input.entryId,
@@ -184,6 +185,7 @@ export const balanceRouter = router({
             sourceLabel: entry.sourceLabel ?? null,
             completionComment: entry.completionComment ?? null,
             sourceActivityId: entry.sourceActivityId ?? null,
+            photoUrls: entry.photoUrls ?? [],
           },
         },
       });
@@ -210,6 +212,7 @@ export const balanceRouter = router({
         action: "balance_entry_deleted",
         description: formatBalanceActivityText({ language, event: "deleted", memberName: entry.memberName, entryType: entry.entryType, amount: entry.amount, minutes: entry.minutes, description: entry.description, sourceType: entry.sourceType, sourceLabel: entry.sourceLabel }),
         relatedItemId: input.entryId,
+        photoUrls: entry.photoUrls ?? [],
         metadata: {
           balance: {
             entryId: input.entryId,
@@ -223,6 +226,7 @@ export const balanceRouter = router({
             sourceLabel: entry.sourceLabel ?? null,
             completionComment: entry.completionComment ?? null,
             sourceActivityId: entry.sourceActivityId ?? null,
+            photoUrls: entry.photoUrls ?? [],
           },
         },
       });

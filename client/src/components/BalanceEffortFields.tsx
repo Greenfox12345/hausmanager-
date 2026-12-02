@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Banknote, BriefcaseBusiness, Plus, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { trpc } from "@/lib/trpc";
@@ -15,15 +15,11 @@ import {
 import {
   getValidBalanceEfforts,
   parseBalanceAmount,
+  type BalanceEffortDraftInput,
 } from "../../../shared/balanceEffortDrafts";
+import { PhotoUpload } from "./PhotoUpload";
 
-export type BalanceEffortDraft = {
-  entryType: "payment" | "work";
-  amount?: number;
-  minutes?: number;
-  memberId?: number;
-  description: string;
-};
+export type BalanceEffortDraft = BalanceEffortDraftInput;
 
 type EffortRow = Omit<BalanceEffortDraft, "amount" | "minutes"> & {
   id: number;
@@ -38,6 +34,8 @@ interface BalanceEffortFieldsProps {
   onChange: (efforts: BalanceEffortDraft[]) => void;
   onValidityChange?: (valid: boolean) => void;
   initialExpenseRow?: boolean;
+  enableReceiptPhotos?: boolean;
+  onUploadingChange?: (uploading: boolean) => void;
   disabled?: boolean;
 }
 
@@ -49,10 +47,29 @@ export function BalanceEffortFields({
   onChange,
   onValidityChange,
   initialExpenseRow = false,
+  enableReceiptPhotos = false,
+  onUploadingChange,
   disabled = false,
 }: BalanceEffortFieldsProps) {
   const { t } = useTranslation(["balance", "common"]);
-  const [rows, setRows] = useState<EffortRow[]>([]);
+  const [rows, setRows] = useState<EffortRow[]>(() =>
+    initialExpenseRow
+      ? [{
+          id: 0,
+          entryType: "payment",
+          memberId,
+          description: defaultDescription,
+          amountText: "",
+          minutesText: "",
+        }]
+      : []
+  );
+  const previousDescriptionRef = useRef(defaultDescription);
+  const [uploadingRows, setUploadingRows] = useState<Set<number>>(new Set());
+  const uploadingRowsRef = useRef(new Set<number>());
+  const mountedRef = useRef(false);
+  const callbacksRef = useRef({ onUploadingChange, onValidityChange });
+  callbacksRef.current = { onUploadingChange, onValidityChange };
   const nextIdRef = useRef(1);
   const formId = useId();
   const { data: members = [] } = trpc.household.getHouseholdMembers.useQuery(
@@ -61,22 +78,39 @@ export function BalanceEffortFields({
   );
 
   useEffect(() => {
-    setRows(
-      initialExpenseRow
-        ? [
-            {
-              id: 0,
-              entryType: "payment",
-              memberId,
-              description: defaultDescription,
-              amountText: "",
-              minutesText: "",
-            },
-          ]
-        : []
-    );
-    nextIdRef.current = 1;
-  }, [defaultDescription, memberId, initialExpenseRow]);
+    // Ein nachgeladenes Sprachpaket oder aktualisierter Einkaufsname darf
+    // bestehende Entwürfe/Uploads nicht zurücksetzen. Dialog-Keys übernehmen
+    // den Session-Reset; nur unveränderte Standardzwecke aktualisieren.
+    const previous = previousDescriptionRef.current;
+    previousDescriptionRef.current = defaultDescription;
+    if (previous !== defaultDescription) {
+      setRows(current => current.map(row =>
+        row.description === previous ? { ...row, description: defaultDescription } : row
+      ));
+    }
+  }, [defaultDescription]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      uploadingRowsRef.current.clear();
+      callbacksRef.current.onUploadingChange?.(false);
+    };
+  }, []);
+
+  const handleUploadingChange = useCallback((id: number, uploading: boolean) => {
+    const active = uploadingRowsRef.current;
+    const wasUploading = active.size > 0;
+    if (uploading) active.add(id);
+    else active.delete(id);
+    if (!mountedRef.current) return;
+    setUploadingRows(new Set(active));
+    if (active.size > 0) callbacksRef.current.onValidityChange?.(false);
+    if (wasUploading !== (active.size > 0)) {
+      callbacksRef.current.onUploadingChange?.(active.size > 0);
+    }
+  }, []);
 
   const { efforts, valid } = useMemo(() => {
     // Die unberührte erste Zeile bleibt optional. Jede zusätzliche oder bereits
@@ -87,8 +121,11 @@ export function BalanceEffortFields({
           row.id === 0 &&
           row.entryType === "payment" &&
           row.amountText === "" &&
+          row.minutesText === "" &&
           row.description === defaultDescription &&
-          row.memberId === memberId
+          row.memberId === memberId &&
+          !row.photoUrls?.length &&
+          !uploadingRows.has(row.id)
         )
     );
     const drafts = enteredRows.map(row => ({
@@ -103,13 +140,16 @@ export function BalanceEffortFields({
         row.entryType === "work" && row.minutesText.trim()
           ? Number(row.minutesText)
           : undefined,
+      photoUrls: row.photoUrls?.length ? row.photoUrls : undefined,
     }));
     const efforts = getValidBalanceEfforts(drafts);
     return {
       efforts,
-      valid: efforts.length === drafts.length && efforts.length <= 50,
+      // Ungültige Zeilen samt Belegen bleiben sichtbar und blockieren den
+      // gesamten Abschluss statt mit ihren Fotos still verworfen zu werden.
+      valid: efforts.length === drafts.length && efforts.length <= 50 && uploadingRows.size === 0,
     };
-  }, [rows, defaultDescription, memberId]);
+  }, [rows, defaultDescription, memberId, uploadingRows]);
 
   useEffect(() => {
     onChange(efforts);
@@ -170,6 +210,7 @@ export function BalanceEffortFields({
                 variant="ghost"
                 size="icon"
                 className="h-7 w-7 text-destructive"
+                disabled={disabled || uploadingRows.has(row.id)}
                 onClick={() =>
                   setRows(current =>
                     current.filter(candidate => candidate.id !== row.id)
@@ -200,6 +241,7 @@ export function BalanceEffortFields({
                       <SelectItem
                         key={candidate.id}
                         value={String(candidate.id)}
+                        disabled={disabled}
                       >
                         {candidate.memberName}
                       </SelectItem>
@@ -217,8 +259,6 @@ export function BalanceEffortFields({
                   onValueChange={(value: "payment" | "work") =>
                     updateRow(row.id, {
                       entryType: value,
-                      amountText: "",
-                      minutesText: "",
                     })
                   }
                 >
@@ -226,10 +266,10 @@ export function BalanceEffortFields({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="payment">
+                    <SelectItem value="payment" disabled={disabled}>
                       {t("balance:payment")}
                     </SelectItem>
-                    <SelectItem value="work">{t("balance:work")}</SelectItem>
+                    <SelectItem value="work" disabled={disabled}>{t("balance:work")}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -283,6 +323,22 @@ export function BalanceEffortFields({
                 }
               />
             </div>
+            {enableReceiptPhotos && (
+              <div className="space-y-2">
+                <Label>{t("balance:receiptPhotos")}</Label>
+                <p className="text-xs text-muted-foreground">
+                  {t("balance:receiptPhotosHint")}
+                </p>
+                <PhotoUpload
+                  photos={row.photoUrls ?? []}
+                  onPhotosChange={photoUrls => updateRow(row.id, { photoUrls })}
+                  onUploadingChange={uploading => handleUploadingChange(row.id, uploading)}
+                  disabled={disabled}
+                  maxPhotos={5}
+                  fileTypeLabel={t("balance:receiptPhoto")}
+                />
+              </div>
+            )}
           </div>
         );
       })}
@@ -291,7 +347,7 @@ export function BalanceEffortFields({
           type="button"
           variant="outline"
           size="sm"
-          disabled={rows.length >= 50}
+          disabled={disabled || rows.length >= 50}
           className="h-auto min-h-9 gap-2 whitespace-normal"
           onClick={() => addRow("payment")}
         >
@@ -303,7 +359,7 @@ export function BalanceEffortFields({
           type="button"
           variant="outline"
           size="sm"
-          disabled={rows.length >= 50}
+          disabled={disabled || rows.length >= 50}
           className="h-auto min-h-9 gap-2 whitespace-normal"
           onClick={() => addRow("work")}
         >

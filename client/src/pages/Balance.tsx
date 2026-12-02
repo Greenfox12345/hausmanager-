@@ -20,6 +20,7 @@ import { getValidBalanceEfforts, type BalanceEffortDraftInput } from "../../../s
 import { getBalanceTaskLink } from "../../../shared/balanceTaskContext";
 import { getDateFnsLocaleSync } from "@/lib/i18n";
 import { BalanceEffortFields } from "@/components/BalanceEffortFields";
+import { ReceiptPhotos } from "@/components/ReceiptPhotos";
 
 type EntryType = "payment" | "work";
 
@@ -207,12 +208,13 @@ export default function Balance() {
               const canEdit = entry.recordedByMemberId === memberId && canModifyBalanceEntry(entry.createdAt);
               const taskLink = getBalanceTaskLink(entry);
               const isTaskEntry = entry.sourceType === "task" || entry.sourceType === "milestone";
-              const completionHistoryLink = isTaskEntry && Number.isInteger(entry.sourceActivityId) && entry.sourceActivityId > 0
+              const isShoppingEntry = entry.sourceType === "shopping";
+              const completionHistoryLink = (isTaskEntry || isShoppingEntry) && Number.isInteger(entry.sourceActivityId) && entry.sourceActivityId > 0
                 ? `/history?activityId=${entry.sourceActivityId}`
                 : null;
               return (
                 <div key={entry.id} className="flex gap-3 py-3 border-b last:border-0">
-                  <div className={`mt-0.5 h-9 w-9 rounded-full grid place-items-center ${entry.entryType === "payment" ? "bg-emerald-100 text-emerald-700" : "bg-sky-100 text-sky-700"}`}>
+                  <div className={`mt-0.5 h-9 w-9 shrink-0 rounded-full grid place-items-center ${entry.entryType === "payment" ? "bg-emerald-100 text-emerald-700" : "bg-sky-100 text-sky-700"}`}>
                     {entry.entryType === "payment" ? <Banknote className="h-4 w-4" /> : <BriefcaseBusiness className="h-4 w-4" />}
                   </div>
                   <div className="min-w-0 flex-1">
@@ -220,7 +222,7 @@ export default function Balance() {
                       <p className="font-medium">{entry.memberName}</p>
                       <p className="font-semibold">{entry.entryType === "payment" ? Number(entry.amount).toLocaleString(i18n.language, { style: "currency", currency: "EUR" }) : minutesLabel(Number(entry.minutes))}</p>
                     </div>
-                    <p className="text-sm mt-0.5">{entry.description}</p>
+                    <p className="text-sm mt-0.5 break-words">{entry.description}</p>
                     {/* Aufgabenname und Kommentar stammen vom konkreten Abschluss, nicht vom Aufwandszweck. */}
                     {isTaskEntry && (entry.sourceLabel || taskLink) && (
                       <p className="text-sm mt-1 break-words">
@@ -232,6 +234,12 @@ export default function Balance() {
                         ) : entry.sourceLabel}
                       </p>
                     )}
+                    {/* Einkaufsartikel sind eine Momentaufnahme, kein Link auf entfernte Listeneinträge. */}
+                    {isShoppingEntry && entry.sourceLabel && (
+                      <p className="text-sm mt-1 break-words">
+                        <span className="font-medium">{t("balance:shopping")}:</span>{" "}{entry.sourceLabel}
+                      </p>
+                    )}
                     {isTaskEntry && entry.completionComment?.trim() && (
                       <p className="text-sm mt-1 whitespace-pre-wrap break-words">
                         <span className="font-medium">{t(entry.sourceType === "milestone" ? "balance:milestoneComment" : "balance:completionComment")}:</span>{" "}
@@ -239,13 +247,14 @@ export default function Balance() {
                       </p>
                     )}
                     {completionHistoryLink && (
-                      <Link href={completionHistoryLink} className="mt-1 inline-flex items-center gap-1 text-xs text-primary underline underline-offset-2 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                        <HistoryIcon className="h-3.5 w-3.5" aria-hidden="true" />{t("balance:openCompletionHistory")}
+                      <Link href={completionHistoryLink} className="mt-1 inline-flex max-w-full items-start gap-1 text-xs text-primary underline underline-offset-2 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                        <HistoryIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /><span className="min-w-0 break-words">{t(isShoppingEntry ? "balance:openShoppingCompletionHistory" : "balance:openCompletionHistory")}</span>
                       </Link>
                     )}
+                    <ReceiptPhotos photos={entry.photoUrls} />
                     <p className="text-xs text-muted-foreground mt-1">{format(new Date(entry.occurredAt), "d. MMMM yyyy", { locale: dateFnsLocale })}{entry.sourceType !== "manual" ? ` · ${t(`balance:${entry.sourceType}`)}` : ""}</p>
                   </div>
-                  <div className="flex flex-col gap-1">
+                  <div className="flex shrink-0 flex-col gap-1">
                     {/* Der Bilanz-Verlauf bleibt unabhängig vom Abschluss-Verlauf erreichbar. */}
                     {entry.historyActivityId && <Button variant="ghost" size="icon" onClick={() => setLocation(`/history?activityId=${entry.historyActivityId}`)} aria-label={t("balance:viewHistory")}><HistoryIcon className="h-4 w-4" /></Button>}
                     {canEdit && <><Button variant="ghost" size="icon" onClick={() => openEdit(entry)} aria-label={t("balance:edit")}><Pencil className="h-4 w-4" /></Button><Button variant="ghost" size="icon" className="text-destructive hover:text-destructive" onClick={() => window.confirm(t("balance:deleteConfirm")) && deleteMutation.mutate({ householdId, entryId: entry.id, editorMemberId: memberId })} aria-label={t("common:delete")}><Trash2 className="h-4 w-4" /></Button></>}

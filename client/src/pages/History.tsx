@@ -30,9 +30,10 @@ import { formatQuantityDisplay } from "../../../shared/quantityDisplay";
 import { getBalanceTaskLink } from "../../../shared/balanceTaskContext";
 import { BottomNav } from "@/components/BottomNav";
 import { mergeShoppingDetails } from "@shared/shoppingDetails";
+import { normalizeReceiptPhotos, ReceiptPhotos } from "@/components/ReceiptPhotos";
 
 export default function History() {
-  const { t, i18n } = useTranslation(["history", "common", "balance"]);
+  const { t, i18n } = useTranslation(["history", "common", "balance", "shopping"]);
   const dateFnsLocale = getDateFnsLocaleSync(i18n.language);
   const [, setLocation] = useLocation();
   const search = useSearch();
@@ -139,12 +140,7 @@ export default function History() {
   const parsePhotoUrls = (activity: any): {url: string, filename: string}[] => {
     try {
       if (activity.photoUrls) {
-        if (typeof activity.photoUrls === "string") {
-          return JSON.parse(activity.photoUrls);
-        }
-        if (Array.isArray(activity.photoUrls)) {
-          return activity.photoUrls;
-        }
+        return normalizeReceiptPhotos(activity.photoUrls);
       }
       // Fallback to single photoUrl (old format)
       if (activity.photoUrl) {
@@ -304,6 +300,8 @@ export default function History() {
           <div className="space-y-4">
             {filteredActivities.map((activity) => {
               const photoUrls = parsePhotoUrls(activity);
+              const isReceiptActivity = activity.action.startsWith("balance_entry_") ||
+                (activity.activityType === "shopping" && activity.action === "completed_batch");
               
               return (
                 <Card id={`activity-${activity.id}`} key={activity.id} className={`shadow-sm hover:shadow-md transition-shadow ${activity.id === focusedActivityId ? "ring-2 ring-primary ring-offset-2" : ""}`}>
@@ -316,8 +314,8 @@ export default function History() {
 
                       {/* Content */}
                       <div className="flex-1 min-w-0">
-                        <div className="flex items-start justify-between gap-2 mb-1">
-                          <p className="font-medium">{activity.description}</p>
+                        <div className="flex flex-wrap items-start justify-between gap-2 mb-1">
+                          <p className="min-w-0 break-words font-medium">{activity.description}</p>
                           <span className="text-xs text-muted-foreground whitespace-nowrap">
                             {format(new Date(activity.createdAt), "dd.MM.yyyy HH:mm", { locale: dateFnsLocale })}
                           </span>
@@ -432,13 +430,14 @@ export default function History() {
                           const minutes = Number(balance.minutes ?? 0);
                           const taskLink = getBalanceTaskLink(balance);
                           const isTaskEntry = balance.sourceType === "task" || balance.sourceType === "milestone";
-                          const completionHistoryLink = isTaskEntry && Number.isInteger(balance.sourceActivityId) && balance.sourceActivityId > 0
+                          const isShoppingEntry = balance.sourceType === "shopping";
+                          const completionHistoryLink = (isTaskEntry || isShoppingEntry) && Number.isInteger(balance.sourceActivityId) && balance.sourceActivityId > 0
                             ? `/history?activityId=${balance.sourceActivityId}`
                             : null;
                           const value = balance.entryType === "payment"
                             ? Number(balance.amount ?? 0).toLocaleString(i18n.language, { style: "currency", currency: "EUR" })
                             : `${Math.floor(minutes / 60) > 0 ? `${Math.floor(minutes / 60)} ${t("balance:hours")} ` : ""}${minutes % 60} ${t("balance:minutes")}`;
-                          return <div className="mt-2 rounded-md border border-emerald-200 bg-emerald-50/60 p-3 text-sm space-y-1.5">
+                          return <div className="mt-2 rounded-md border border-emerald-200 bg-emerald-50/60 p-3 text-sm space-y-1.5 break-words">
                             <div><span className="font-semibold">{t("balance:person")}:</span> {balance.memberName}</div>
                             <div><span className="font-semibold">{balance.entryType === "payment" ? t("balance:payment") : t("balance:work")}:</span> {value}</div>
                             <div><span className="font-semibold">{t("balance:purpose")}:</span> {balance.description}</div>
@@ -450,15 +449,15 @@ export default function History() {
                             {isTaskEntry && typeof balance.completionComment === "string" && balance.completionComment.trim() && (
                               <div className="whitespace-pre-wrap break-words"><span className="font-semibold">{t(balance.sourceType === "milestone" ? "balance:milestoneComment" : "balance:completionComment")}:</span>{" "}{balance.completionComment}</div>
                             )}
-                            {completionHistoryLink && <Link href={completionHistoryLink} className="inline-flex items-center gap-1 text-primary underline underline-offset-2 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><HistoryIcon className="h-3.5 w-3.5" aria-hidden="true" />{t("balance:openCompletionHistory")}</Link>}
-                            {Array.isArray(balance.sourceItems) && balance.sourceItems.length > 0 && <div><span className="font-semibold">{t("balance:items")}:</span> {balance.sourceItems.map((item: { name: string; quantity?: string | null }) => `${item.name}${item.quantity ? ` (${item.quantity})` : ""}`).join(", ")}</div>}
+                            {completionHistoryLink && <Link href={completionHistoryLink} className="inline-flex max-w-full items-start gap-1 text-primary underline underline-offset-2 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><HistoryIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /><span className="min-w-0 break-words">{t(isShoppingEntry ? "balance:openShoppingCompletionHistory" : "balance:openCompletionHistory")}</span></Link>}
+                            {Array.isArray(balance.sourceItems) && balance.sourceItems.length > 0 && <div><span className="font-semibold">{t("balance:items")}:</span> {balance.sourceItems.map((item: { name: string; quantity?: string | null; unit?: string | null }) => `${item.name}${item.quantity ? ` (${formatQuantityDisplay(item.quantity, i18n.language, item.unit)})` : ""}`).join(", ")}</div>}
                           </div>;
                         })()}
 
                         {activity.action === "completed_batch" && (activity.metadata as any)?.items && (() => {
                           const items = (activity.metadata as any).items as Array<string | { name: string; quantity?: string | null; unit?: string | null; details?: string | null; notes?: string | null }>;
                           const inventoryCount = Number((activity.metadata as any).inventoryCount ?? 0);
-                          return <div className="mt-2 rounded-md border border-blue-200 bg-blue-50/60 p-3 text-sm space-y-1.5">
+                          return <div className="mt-2 rounded-md border border-blue-200 bg-blue-50/60 p-3 text-sm space-y-1.5 break-words">
                             <div><span className="font-semibold">{t("shopping:title")}:</span> {items.map((item) => typeof item === "string" ? item : `${item.name}${item.quantity ? ` (${formatQuantityDisplay(item.quantity, i18n.language, item.unit)})` : ""}`).join(", ")}</div>
                             {items.map((item, index) => {
                               if (typeof item === "string") return null;
@@ -752,8 +751,9 @@ export default function History() {
                           </div>
                         )}
 
-                        {/* Photos */}
-                        {photoUrls.length > 0 && (
+                        {/* Belege ersetzen die allgemeine Fotoanzeige im selben Eintrag. */}
+                        {isReceiptActivity && <ReceiptPhotos photos={photoUrls} />}
+                        {!isReceiptActivity && photoUrls.length > 0 && (
                           <div className="mt-3">
                             <div className="flex items-center gap-2 mb-2">
                               <ImageIcon className="h-4 w-4 text-muted-foreground" />

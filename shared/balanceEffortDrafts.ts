@@ -4,6 +4,7 @@ export type BalanceEffortDraftInput = {
   minutes?: number;
   memberId?: number;
   description: string;
+  photoUrls?: { url: string; filename: string }[];
 };
 
 /** Akzeptiert Dezimalkomma und Dezimalpunkt, aber keine stillen Teilkonvertierungen. */

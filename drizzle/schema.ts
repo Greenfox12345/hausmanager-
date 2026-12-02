@@ -87,6 +87,8 @@ export const balanceEntries = mysqlTable("balance_entries", {
   minutes: int("minutes"),
   description: text("description").notNull(),
   sourceType: mysqlEnum("sourceType", ["manual", "task", "milestone", "shopping"]).default("manual").notNull(),
+  /** Nur Speicherreferenzen für Belegfotos; keine Bilddaten in der Datenbank. */
+  photoUrls: json("photoUrls").$type<{ url: string; filename: string }[]>(),
   sourceId: int("sourceId"),
   /** Momentaufnahme der Aufgabe; bleibt auch nach Umbenennen oder Löschen erhalten. */
   sourceLabel: varchar("sourceLabel", { length: 1000 }),

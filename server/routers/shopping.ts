@@ -16,7 +16,7 @@ import {
   getHouseholdById,
   getDb,
 } from "../db";
-import { itemUnits } from "../../drizzle/schema";
+import { itemUnits, shoppingItems } from "../../drizzle/schema";
 import { and, eq, inArray } from "drizzle-orm";
 import {
   shoppingItemAdded,
@@ -30,6 +30,14 @@ import {
   shoppingTaskUnlinked,
 } from "../activityTexts";
 import { mergeShoppingDetails } from "../../shared/shoppingDetails";
+import { TRPCError } from "@trpc/server";
+import { withTaskBalanceTransaction } from "../balanceTaskEfforts";
+import {
+  collectShoppingReceiptPhotos,
+  prepareShoppingBalanceEfforts,
+  saveShoppingBalanceEfforts,
+  shoppingBalanceEffortsSchema,
+} from "../balanceShoppingEfforts";
 
 type Lang = "de" | "en" | "es" | "fr" | "zh" | "tr" | "ar";
 
@@ -195,9 +203,13 @@ export const shoppingRouter = router({
       z.object({
         householdId: z.number(),
         memberId: z.number(),
-        itemIds: z.array(z.number()),
+        itemIds: z.array(z.number().int().positive()).min(1).refine(
+          ids => new Set(ids).size === ids.length,
+          "Ein Einkaufsartikel darf nur einmal abgeschlossen werden."
+        ),
         comment: z.string().optional(),
         photoUrls: z.array(z.object({ url: z.string(), filename: z.string() })).optional(),
+        balanceEfforts: shoppingBalanceEffortsSchema,
         itemsToInventory: z.array(z.object({
           itemId: z.number(),
           name: z.string(),
@@ -211,11 +223,23 @@ export const shoppingRouter = router({
         })).optional(),
       })
     )
-    .mutation(async ({ input }) => {
-      // Get item names for description
-      const items = await getShoppingItems(input.householdId);
-      const unitIds = Array.from(new Set(items.filter((item) => input.itemIds.includes(item.id) && item.unitId).map((item) => item.unitId!)));
+    .mutation(async ({ input }) => withTaskBalanceTransaction(!!input.balanceEfforts?.length, async () => {
       const db = await getDb();
+      // Die gesperrte aktuelle Auswahl verhindert doppelte Aufwände bei zwei
+      // gleichzeitig eingereichten Abschlüssen desselben Einkaufs.
+      const items = input.balanceEfforts?.length && db
+        ? await db.select().from(shoppingItems)
+          .where(and(eq(shoppingItems.householdId, input.householdId), inArray(shoppingItems.id, input.itemIds)))
+          .orderBy(shoppingItems.id).for("update")
+        : await getShoppingItems(input.householdId);
+      if (items.filter(item => input.itemIds.includes(item.id)).length !== input.itemIds.length) {
+        throw new TRPCError({ code: "CONFLICT", message: "Mindestens ein Einkaufsartikel wurde bereits abgeschlossen oder ist nicht mehr in diesem Haushalt vorhanden." });
+      }
+      const inventoryIds = input.itemsToInventory?.map(item => item.itemId) ?? [];
+      if (new Set(inventoryIds).size !== inventoryIds.length || inventoryIds.some(id => !input.itemIds.includes(id))) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Bitte jeden ausgewählten Einkaufsartikel höchstens einmal ins Inventar übernehmen." });
+      }
+      const unitIds = Array.from(new Set(items.filter((item) => input.itemIds.includes(item.id) && item.unitId).map((item) => item.unitId!)));
       const units = db && unitIds.length > 0
         ? await db.select({ id: itemUnits.id, name: itemUnits.name, symbol: itemUnits.symbol }).from(itemUnits).where(and(eq(itemUnits.householdId, input.householdId), inArray(itemUnits.id, unitIds)))
         : [];
@@ -223,6 +247,14 @@ export const shoppingRouter = router({
       const completedItems = items
         .filter((item) => input.itemIds.includes(item.id))
         .map((item) => ({ name: item.name, quantity: item.quantity ?? null, unit: item.unitId ? unitNames.get(item.unitId) ?? null : null, details: mergeShoppingDetails(item.details, item.notes) }));
+      const preparedEfforts = await prepareShoppingBalanceEfforts({
+        householdId: input.householdId,
+        memberId: input.memberId,
+        itemIds: input.itemIds,
+        items: completedItems,
+        comment: input.comment,
+        efforts: input.balanceEfforts,
+      });
 
       // Transfer items to inventory if requested
       if (input.itemsToInventory && input.itemsToInventory.length > 0) {
@@ -251,23 +283,25 @@ export const shoppingRouter = router({
       const lang = await getHouseholdLang(input.householdId);
       const description = shoppingBatchCompleted(lang, input.itemIds.length);
 
-      await createActivityLog({
+      const sourceActivityId = await createActivityLog({
         householdId: input.householdId,
         memberId: input.memberId,
         activityType: "shopping",
         action: "completed_batch",
         description,
         comment: input.comment,
-        photoUrls: input.photoUrls,
+        photoUrls: collectShoppingReceiptPhotos(input.photoUrls, input.balanceEfforts),
         metadata: {
           itemCount: input.itemIds.length,
           items: completedItems,
           inventoryCount: input.itemsToInventory?.length || 0,
+          ...(preparedEfforts.length ? { balanceEfforts: preparedEfforts } : {}),
         },
       });
+      await saveShoppingBalanceEfforts(preparedEfforts, sourceActivityId, completedItems, lang);
 
       return { success: true };
-    }),
+    })),
 
   // Category management
   listCategories: publicProcedure

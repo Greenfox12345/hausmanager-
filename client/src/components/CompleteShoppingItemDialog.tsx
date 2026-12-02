@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import {
   Dialog,
   DialogContent,
@@ -14,8 +14,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { PhotoUpload } from "./PhotoUpload";
 import { BalanceEffortFields, type BalanceEffortDraft } from "./BalanceEffortFields";
 import { QuickCategoryCreate } from "./QuickCategoryCreate";
-import { Loader2, ChevronDown, ChevronRight, Package, TriangleAlert, Trash2 } from "lucide-react";
-import { QuantityInput, formatQuantityWithUnit, type UnitOption } from "@/components/QuantityInput";
+import { Loader2, ChevronDown, ChevronRight, Package, TriangleAlert, Trash2, X } from "lucide-react";
+import { QuantityInput, type UnitOption } from "@/components/QuantityInput";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -56,6 +56,7 @@ interface CompleteShoppingItemDialogProps {
       quantity?: number | null;
       unitId?: number | null;
     }[];
+    balanceEfforts?: BalanceEffortDraft[];
   }) => Promise<void>;
 }
 
@@ -66,13 +67,19 @@ export function CompleteShoppingItemDialog({
   onComplete,
 }: CompleteShoppingItemDialogProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isUploading, setIsUploading] = useState(false);
+  const submittingRef = useRef(false);
+  const inventoryUploadsRef = useRef(new Set<number>());
+  const [inventoryUploads, setInventoryUploads] = useState<Set<number>>(new Set());
+  const receiptUploadingRef = useRef(false);
+  const [receiptUploading, setReceiptUploading] = useState(false);
+  const isUploading = inventoryUploads.size > 0 || receiptUploading;
   const [balanceEfforts, setBalanceEfforts] = useState<BalanceEffortDraft[]>([]);
+  const [balanceValid, setBalanceValid] = useState(true);
+  const balanceValidRef = useRef(true);
   const prevOpenRef = useRef(open);
   
-  const { t } = useTranslation(["shopping", "common", "tasks"]);
+  const { t } = useTranslation(["shopping", "common", "balance"]);
   const { household, member } = useCompatAuth();
-  const createBalanceEntryMutation = trpc.balance.create.useMutation();
   
   // Load shopping categories (use as inventory categories)
   const { data: inventoryCategories = [] } = trpc.shopping.listCategories.useQuery(
@@ -91,6 +98,34 @@ export function CompleteShoppingItemDialog({
   const [expandedItems, setExpandedItems] = useState<Set<number>>(new Set());
   const [inventoryData, setInventoryData] = useState<Record<number, ShoppingInventoryDraft>>({});
 
+  const handleInventoryUploadingChange = useCallback((itemId: number, uploading: boolean) => {
+    if (uploading) inventoryUploadsRef.current.add(itemId);
+    else inventoryUploadsRef.current.delete(itemId);
+    setInventoryUploads(new Set(inventoryUploadsRef.current));
+  }, []);
+  const handleReceiptUploadingChange = useCallback((uploading: boolean) => {
+    receiptUploadingRef.current = uploading;
+    setReceiptUploading(uploading);
+  }, []);
+  const handleBalanceValidityChange = useCallback((valid: boolean) => {
+    balanceValidRef.current = valid;
+    setBalanceValid(valid);
+  }, []);
+  const isBusy = () => submittingRef.current || inventoryUploadsRef.current.size > 0 || receiptUploadingRef.current;
+
+  const resetForm = () => {
+    setSelectedItems(new Set());
+    setExpandedItems(new Set());
+    setInventoryData({});
+    setBalanceEfforts([]);
+    balanceValidRef.current = true;
+    setBalanceValid(true);
+    inventoryUploadsRef.current.clear();
+    setInventoryUploads(new Set());
+    receiptUploadingRef.current = false;
+    setReceiptUploading(false);
+  };
+
   // Load units for quantity display
   const { data: units = [] } = trpc.units.list.useQuery(
     { householdId: household?.householdId ?? 0 },
@@ -100,14 +135,13 @@ export function CompleteShoppingItemDialog({
   // Reset form when dialog closes
   useEffect(() => {
     if (prevOpenRef.current && !open) {
-      setSelectedItems(new Set());
-      setExpandedItems(new Set());
-      setInventoryData({});
+      resetForm();
     }
     prevOpenRef.current = open;
   }, [open]);
 
   const handleSubmit = async () => {
+    if (!open || items.length === 0 || isBusy() || !balanceValidRef.current) return;
     // Validate: Check if all selected items have a valid category
     const invalidItems = Array.from(selectedItems).filter(itemId => {
       const data = inventoryData[itemId];
@@ -118,6 +152,7 @@ export function CompleteShoppingItemDialog({
       return; // Don't submit if there are invalid items
     }
 
+    submittingRef.current = true;
     setIsSubmitting(true);
     try {
       const itemsToInventory = Array.from(selectedItems).map(itemId => ({
@@ -136,44 +171,30 @@ export function CompleteShoppingItemDialog({
       await onComplete({
         itemIds: items.map(item => item.id),
         itemsToInventory: itemsToInventory.length > 0 ? itemsToInventory : undefined,
+        balanceEfforts: balanceEfforts.length > 0 ? balanceEfforts : undefined,
       });
-      if (household?.householdId && member?.memberId) {
-        await Promise.all(balanceEfforts.map((effort) => createBalanceEntryMutation.mutateAsync({
-          householdId: household.householdId,
-          recordedByMemberId: member.memberId,
-          memberId: effort.memberId,
-          entryType: effort.entryType,
-          amount: effort.amount,
-          minutes: effort.minutes,
-          description: effort.description,
-          sourceType: "shopping",
-          sourceId: items.length === 1 ? items[0]?.id : undefined,
-          sourceLabel: items.map((item) => item.name).join(", "),
-          sourceItems: items.map((item) => ({ name: item.name, quantity: item.quantity ?? null })),
-        })));
-      }
 
-      // Reset form
-      setSelectedItems(new Set());
-      setExpandedItems(new Set());
-      setInventoryData({});
-      setBalanceEfforts([]);
+      // Erst nach dem atomaren Backendabschluss schließen. Bei Fehlern bleiben
+      // alle Eingaben und bereits hochgeladenen Fotos für einen Retry erhalten.
+      resetForm();
       onOpenChange(false);
     } catch (error) {
       console.error("Error completing shopping items:", error);
     } finally {
+      submittingRef.current = false;
       setIsSubmitting(false);
     }
   };
 
-  const handleCancel = () => {
-    setSelectedItems(new Set());
-    setExpandedItems(new Set());
-    setInventoryData({});
-    onOpenChange(false);
+  const handleDialogOpenChange = (nextOpen: boolean) => {
+    if (!nextOpen && isBusy()) return;
+    if (!nextOpen) resetForm();
+    onOpenChange(nextOpen);
   };
+  const handleCancel = () => handleDialogOpenChange(false);
 
   const toggleExpanded = (itemId: number) => {
+    if (submittingRef.current || inventoryUploadsRef.current.has(itemId)) return;
     const newExpanded = new Set(expandedItems);
     if (newExpanded.has(itemId)) {
       newExpanded.delete(itemId);
@@ -184,8 +205,24 @@ export function CompleteShoppingItemDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-[calc(100%-2rem)] sm:max-w-2xl max-h-[90dvh] flex flex-col overflow-hidden">
+    <Dialog open={open} onOpenChange={handleDialogOpenChange}>
+      <DialogContent
+        showCloseButton={false}
+        className="max-w-[calc(100%-2rem)] sm:max-w-2xl max-h-[90dvh] flex flex-col overflow-hidden"
+        onEscapeKeyDown={event => { if (isBusy()) event.preventDefault(); }}
+        onInteractOutside={event => { if (isBusy()) event.preventDefault(); }}
+      >
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="absolute top-3 right-3 h-8 w-8"
+          onClick={handleCancel}
+          disabled={isSubmitting || isUploading}
+          aria-label={t("common:actions.close")}
+        >
+          <X className="h-4 w-4" aria-hidden="true" />
+        </Button>
         <DialogHeader className="shrink-0">
           <DialogTitle>{t("shopping:completeDialog.title", "Einkauf abschließen")}</DialogTitle>
           <DialogDescription>
@@ -193,14 +230,19 @@ export function CompleteShoppingItemDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-6 min-h-0 min-w-0 flex-1 overflow-y-auto pr-1">
-          {household?.householdId && member?.memberId && (
+        <div className="min-h-0 min-w-0 flex-1 overflow-y-auto pr-1">
+          <fieldset disabled={isSubmitting} className="min-w-0 border-0 p-0 m-0 space-y-6">
+          {open && household?.householdId && member?.memberId && (
             <BalanceEffortFields
               key={`balance-shopping-${items.map((item) => item.id).join("-")}-${open ? "open" : "closed"}`}
               householdId={household.householdId}
               memberId={member.memberId}
-              defaultDescription={items.length === 1 ? items[0]?.name ?? "Einkauf" : `${items.length} Artikel eingekauft`}
+              defaultDescription={items.length === 1 ? items[0]?.name ?? t("shopping:completeDialog.title") : t("balance:shoppingPurposeCount", { count: items.length })}
               onChange={setBalanceEfforts}
+              onValidityChange={handleBalanceValidityChange}
+              onUploadingChange={handleReceiptUploadingChange}
+              enableReceiptPhotos
+              disabled={isSubmitting}
             />
           )}
 
@@ -217,7 +259,9 @@ export function CompleteShoppingItemDialog({
                     type="button"
                     variant="outline"
                     size="sm"
+                    disabled={isSubmitting || isUploading}
                     onClick={() => {
+                      if (isBusy()) return;
                       if (selectedItems.size === items.length) {
                         // Deselect all
                         setSelectedItems(new Set());
@@ -237,7 +281,9 @@ export function CompleteShoppingItemDialog({
                     type="button"
                     variant="default"
                     size="sm"
+                    disabled={isSubmitting || isUploading}
                     onClick={() => {
+                      if (isBusy()) return;
                       const allIds = new Set(items.map((item: any) => item.id));
                       setSelectedItems(allIds);
                       setInventoryData(prev => selectShoppingInventoryDrafts(items, prev, inventoryCategories[0]?.id ?? 0));
@@ -257,7 +303,9 @@ export function CompleteShoppingItemDialog({
                       <Checkbox
                         id={`item-${item.id}`}
                         checked={selectedItems.has(item.id)}
+                        disabled={isSubmitting || isUploading}
                         onCheckedChange={(checked) => {
+                          if (isBusy()) return;
                           const newSelected = new Set(selectedItems);
                           if (checked) {
                             newSelected.add(item.id);
@@ -295,6 +343,7 @@ export function CompleteShoppingItemDialog({
                             variant="ghost"
                             size="sm"
                             className="mt-2 h-auto py-1 px-2 text-xs"
+                            disabled={isSubmitting || inventoryUploads.has(item.id)}
                             onClick={() => toggleExpanded(item.id)}
                           >
                             {expandedItems.has(item.id) ? (
@@ -374,8 +423,10 @@ export function CompleteShoppingItemDialog({
                           </Label>
                           <div className="flex gap-2">
                             <Select
+                              disabled={isSubmitting}
                               value={inventoryData[item.id]?.categoryId?.toString() || ""}
                               onValueChange={(value) => {
+                                if (submittingRef.current) return;
                                 setInventoryData(prev => ({
                                   ...prev,
                                   [item.id]: {
@@ -390,7 +441,7 @@ export function CompleteShoppingItemDialog({
                               </SelectTrigger>
                               <SelectContent>
                                 {inventoryCategories.map((cat: any) => (
-                                  <SelectItem key={cat.id} value={cat.id.toString()}>
+                                  <SelectItem key={cat.id} value={cat.id.toString()} disabled={isSubmitting}>
                                     {cat.name}
                                   </SelectItem>
                                 ))}
@@ -401,6 +452,7 @@ export function CompleteShoppingItemDialog({
                                 householdId={household.householdId}
                                 memberId={member.memberId}
                                 onCategoryCreated={(categoryId) => {
+                                  if (submittingRef.current) return;
                                   setInventoryData(prev => ({
                                     ...prev,
                                     [item.id]: {
@@ -420,7 +472,9 @@ export function CompleteShoppingItemDialog({
                           <Label>{t("shopping:fields.quantity", "Menge")} <span className="text-muted-foreground text-xs">({t("common:labels.optional", "optional")})</span></Label>
                           <QuantityInput
                             value={inventoryData[item.id]?.quantity ?? null}
+                            disabled={isSubmitting}
                             onChange={(val) => {
+                              if (submittingRef.current) return;
                               setInventoryData(prev => ({
                                 ...prev,
                                 [item.id]: { ...prev[item.id], quantity: val }
@@ -428,6 +482,7 @@ export function CompleteShoppingItemDialog({
                             }}
                             unitId={inventoryData[item.id]?.unitId ?? null}
                             onUnitChange={(uid) => {
+                              if (submittingRef.current) return;
                               setInventoryData(prev => ({
                                 ...prev,
                                 [item.id]: { ...prev[item.id], unitId: uid }
@@ -456,6 +511,7 @@ export function CompleteShoppingItemDialog({
                         <div>
                           <Label>{t("shopping:completeDialog.ownership", "Eigentum")}</Label>
                           <RadioGroup
+                            disabled={isSubmitting}
                             value={inventoryData[item.id]?.ownershipType || "household"}
                             onValueChange={(value: "personal" | "household") => {
                               setInventoryData(prev => ({
@@ -490,6 +546,7 @@ export function CompleteShoppingItemDialog({
                                   <Checkbox
                                     id={`owner-${item.id}-${member.memberId}`}
                                     checked={inventoryData[item.id]?.ownerIds?.includes(member.memberId) || false}
+                                    disabled={isSubmitting}
                                     onCheckedChange={(checked) => {
                                       setInventoryData(prev => {
                                         const currentOwners = prev[item.id]?.ownerIds || [];
@@ -522,6 +579,8 @@ export function CompleteShoppingItemDialog({
                         <div>
                           <Label>{t("common:labels.photos", "Fotos")}</Label>
                           <PhotoUpload
+                            key={`inventory-${item.id}-${open ? "open" : "closed"}`}
+                            disabled={isSubmitting}
                             photos={inventoryData[item.id]?.photoUrls || []}
                             onPhotosChange={(newPhotos) => {
                               setInventoryData(prev => ({
@@ -532,7 +591,7 @@ export function CompleteShoppingItemDialog({
                                 }
                               }));
                             }}
-                            onUploadingChange={setIsUploading}
+                            onUploadingChange={uploading => handleInventoryUploadingChange(item.id, uploading)}
                             maxPhotos={5}
                           />
                         </div>
@@ -567,6 +626,7 @@ export function CompleteShoppingItemDialog({
               )}
             </div>
           )}
+          </fieldset>
         </div>
 
         <DialogFooter className="shrink-0">
@@ -579,8 +639,9 @@ export function CompleteShoppingItemDialog({
             {t("common:actions.cancel")}
           </Button>
           <Button
+            type="button"
             onClick={handleSubmit}
-            disabled={isSubmitting || isUploading || (selectedItems.size > 0 && Array.from(selectedItems).some(itemId => !inventoryData[itemId]?.categoryId))}
+            disabled={isSubmitting || isUploading || !balanceValid || items.length === 0 || (selectedItems.size > 0 && Array.from(selectedItems).some(itemId => !inventoryData[itemId]?.categoryId))}
           >
             {isSubmitting ? (
               <>

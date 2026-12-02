@@ -25,6 +25,7 @@ import { DatePickerInput } from "@/components/DatePickerInput";
 import { PlanActiveBanner } from "@/components/PlanActiveBanner";
 import { ProjectVarText } from "@/components/ProjectVarText";
 import { mergeShoppingDetails } from "@shared/shoppingDetails";
+import type { BalanceEffortDraftInput } from "@shared/balanceEffortDrafts";
 
 // Helper function to normalize photoUrls to object format
 const normalizePhotoUrls = (photoUrls: any): Array<{ url: string; filename: string }> => {
@@ -230,9 +231,17 @@ export default function Shopping() {
 
   const completeMutation = trpc.shopping.completeShopping.useMutation({
     onSuccess: () => {
-      utils.shopping.list.invalidate();
-      setSelectedItemIds(new Set());
-      setShowCompleteDialog(false);
+      // Der atomare Abschluss aktualisiert Einkauf, Bilanz, Verlauf und Inventar.
+      // Cachefehler dürfen einen bereits gespeicherten Abschluss nicht als
+      // fehlgeschlagen erscheinen lassen und einen doppelten Retry auslösen.
+      void Promise.allSettled([
+        utils.shopping.list.invalidate(),
+        utils.balance.invalidate(),
+        utils.activities.invalidate(),
+        utils.household.getActivityHistory.invalidate(),
+        utils.inventory.invalidate(),
+        utils.inventoryAvailability.invalidate(),
+      ]);
       toast.success(t("shopping:messages.shoppingCompleted", "Einkauf abgeschlossen!"));
     },
     onError: () => {
@@ -572,10 +581,11 @@ export default function Shopping() {
       quantity?: number | null;
       unitId?: number | null;
     }[];
+    balanceEfforts?: BalanceEffortDraftInput[];
   }) => {
-    if (selectedItemIds.size === 0) {
+    if (data.itemIds.length === 0) {
       toast.error(t("shopping:messages.noItemsSelected", "Keine ausgewählten Artikel zum Abschließen"));
-      return;
+      throw new Error("Keine Einkaufsartikel ausgewählt");
     }
 
     await completeMutation.mutateAsync({
@@ -583,7 +593,11 @@ export default function Shopping() {
       memberId: member.memberId,
       itemIds: data.itemIds,
       itemsToInventory: data.itemsToInventory,
+      balanceEfforts: data.balanceEfforts,
     });
+    // Erst nach dem gemeinsamen Backendabschluss Auswahl zurücksetzen; der
+    // Dialog selbst schließt nach erfolgreichem onComplete.
+    setSelectedItemIds(new Set());
   };
 
   const getCategoryColor = (categoryId: number) => {
