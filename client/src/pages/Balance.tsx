@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { useTranslation } from "react-i18next";
 import { format } from "date-fns";
-import { ArrowLeft, Banknote, BriefcaseBusiness, ChevronLeft, HandCoins, History as HistoryIcon, Pencil, Plus, Trash2, Users } from "lucide-react";
+import { ArrowLeft, Banknote, BriefcaseBusiness, ChevronLeft, HandCoins, History as HistoryIcon, Pencil, Plus, Scale, Trash2 } from "lucide-react";
 import AppLayout from "@/components/AppLayout";
 import { BottomNav } from "@/components/BottomNav";
 import { Button } from "@/components/ui/button";
@@ -190,7 +190,7 @@ export default function Balance() {
     <AppLayout>
       <div className="container max-w-3xl py-6 pb-24 space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3"><Button variant="ghost" size="icon" onClick={() => setLocation("/")}><ChevronLeft className="h-5 w-5" /></Button><div><h1 className="text-2xl font-bold flex items-center gap-2"><Users className="h-6 w-6" /> {t("balance:title")}</h1><p className="text-sm text-muted-foreground">{t("balance:subtitle")}</p></div></div>
+          <div className="flex items-center gap-3"><Button variant="ghost" size="icon" onClick={() => setLocation("/")}><ChevronLeft className="h-5 w-5" /></Button><div><h1 className="text-2xl font-bold flex items-center gap-2"><Scale className="h-6 w-6" aria-hidden="true" /> {t("balance:title")}</h1><p className="text-sm text-muted-foreground">{t("balance:subtitle")}</p></div></div>
           <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
             <Button variant="outline" onClick={() => setSettlementOpen(true)} className="gap-2"><HandCoins className="h-4 w-4" /> {t("balance:settlementSuggestions")}</Button>
             <Button onClick={openCreate} className="gap-2"><Plus className="h-4 w-4" /> {t("balance:addEffort")}</Button>

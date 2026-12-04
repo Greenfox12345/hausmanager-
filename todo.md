@@ -3997,3 +3997,8 @@
 - [x] Datenbankfreie Router-/Regressionsprüfungen, TypeScript, i18n, Build und lokale Handyprüfung abschließen; Checkpoint speichern.
 
 Nachweise: Migration 0064 ergänzt ausschließlich die optionale JSON-Referenzspalte `balance_entries.photoUrls`; Typ und NULL-Zulässigkeit nach Anwendung bestätigt. 683 datenbankfreie Tests in 63 Dateien einschließlich 24 neuer echter Einkaufs-/Bilanz-Router-Mocktests und 8 Beleganzeigetests, TypeScript, i18n und Produktionsbuild erfolgreich. Echte lokale Chromium-Handyemulation (360×800) mit 34/34 Prüfungen für Upload/Entfernen, Teilfehler, Abbruch, parallele Aufwände, Speicherfehler, Doppelklick, Inventartrennung, Bilanz/Verlauf und Lightbox; keine echten API-Anfragen oder Testdatensätze. Temporäre Testansicht vollständig entfernt und main.tsx bytegenau wiederhergestellt.
+
+## Waagen-Symbol im Bilanzkopf (2026-12-04)
+
+- [x] Das Personen-Symbol oben auf der Bilanzseite durch das vorhandene Bilanzsymbol (Waage) ersetzen; Größe und Layout beibehalten.
+- [x] TypeScript, SVG-Rendering der Waage, 184 Bilanztests in neun Dateien und Produktionsbuild erfolgreich prüfen; keine Funktions- oder Datenbankänderungen.
