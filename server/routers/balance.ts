@@ -1,7 +1,7 @@
 import { TRPCError } from "@trpc/server";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
-import { activityHistory, balanceEntries } from "../../drizzle/schema";
+import { activityHistory, balanceEntries, balanceSettlements } from "../../drizzle/schema";
 import { canModifyBalanceEntry } from "../../shared/balanceRules";
 import { summarizeBalanceEntries } from "../../shared/balanceSummary";
 import { calculateBalanceSettlementSuggestions } from "../../shared/balanceSettlement";
@@ -9,6 +9,7 @@ import { formatBalanceActivityText } from "../../shared/balanceActivityText";
 import { attachBalanceHistoryLinks } from "../../shared/balanceHistoryLinks";
 import { createActivityLog, getDb, getHouseholdById, getHouseholdMemberById, getHouseholdMembers } from "../db";
 import { publicProcedure, router } from "../_core/trpc";
+import { settlementProcedures } from "../balanceSettlements";
 
 const entryTypeSchema = z.enum(["payment", "work"]);
 const sourceTypeSchema = z.enum(["manual", "task", "milestone", "shopping"]);
@@ -40,6 +41,8 @@ async function assertActiveMember(householdId: number, memberId: number) {
 }
 
 export const balanceRouter = router({
+  ...settlementProcedures,
+
   list: publicProcedure
     .input(z.object({ householdId: z.number(), memberId: z.number(), limit: z.number().int().min(1).max(200).default(100) }))
     .query(async ({ input }) => {
@@ -81,11 +84,15 @@ export const balanceRouter = router({
       await assertActiveMember(input.householdId, input.memberId);
       const db = await getDb();
       if (!db) throw new Error("Datenbank nicht verfügbar");
-      const [entries, members] = await Promise.all([
+      const [entries, members, settlements] = await Promise.all([
         db.select().from(balanceEntries).where(eq(balanceEntries.householdId, input.householdId)),
         getHouseholdMembers(input.householdId),
+        // Kein Listenlimit: sämtliche nicht stornierten Ausgleichszahlungen zählen.
+        db.select().from(balanceSettlements).where(and(
+          eq(balanceSettlements.householdId, input.householdId), isNull(balanceSettlements.deletedAt),
+        )),
       ]);
-      return calculateBalanceSettlementSuggestions(entries, members);
+      return calculateBalanceSettlementSuggestions(entries, members, settlements);
     }),
 
   create: publicProcedure

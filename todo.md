@@ -4002,3 +4002,14 @@ Nachweise: Migration 0064 ergänzt ausschließlich die optionale JSON-Referenzsp
 
 - [x] Das Personen-Symbol oben auf der Bilanzseite durch das vorhandene Bilanzsymbol (Waage) ersetzen; Größe und Layout beibehalten.
 - [x] TypeScript, SVG-Rendering der Waage, 184 Bilanztests in neun Dateien und Produktionsbuild erfolgreich prüfen; keine Funktions- oder Datenbankänderungen.
+
+## Bereits erfolgte Ausgleichszahlungen in der Bilanz (2026-12-06)
+
+- [x] Ausgleichen je aktiver Person mit vorausgefülltem, bearbeitbarem Zahlungsvorschlag und frei wählbaren aktiven Personen anbieten; keine echte Überweisung auslösen.
+- [x] Ausgleichszahlungen separat und atomar mit unveränderlicher Verlaufsmomentaufnahme speichern; Ausgaben und Arbeitszeit unverändert lassen, Teilzahlungen und Rückzahlungen centgenau berücksichtigen.
+- [x] Identität, Haushaltszugehörigkeit, zwei verschiedene Personen, Betrag und Datum validieren; Mehrfachklicks und wiederholte Requests ohne Doppelbuchung behandeln.
+- [x] Irrtümliche Erfassungen nur durch erfassende Person innerhalb fünf Tagen nach Nachfrage zurücknehmen; Verlauf erhalten und Ausgleich neu berechnen.
+- [x] Alle Oberflächen-/Verlaufstexte in sieben Sprachen ergänzen; additive Migration prüfen und ohne Bestandsdatenänderung anwenden.
+- [x] Datenbankfreie Router-/Rechentests, TypeScript, i18n, Produktionsbuild und reale lokale Browserprüfung mit ausschließlich Mockdaten abschließen; temporären Einstieg entfernen und Checkpoint sichern.
+
+Nachweise: ausschließlich additive Migration 0065 für `balance_settlements`, Tabellenstruktur, DECIMAL(12,2), DATETIME(3), Unique-UUID und Haushalts-FK/Indizes bestätigt; keine Bestandsdaten verändert. 753 datenbankfreie Tests in 64 Dateien einschließlich 70 neuer Ausgleichs-Router-/Rechen-/Sprachtests, TypeScript, i18n und Produktionsbuild erfolgreich. 46/46 echte lokale Chromium-Prüfungen auf 360×800 und Desktop: sieben Sprachen, Teilzahlung/Überzahlung/Rückzahlung, Abbruch, Mehrfachklick, verlorene Antwort, geänderter Wiederholungsbetrag ohne Doppelbuchung, Rücknahme mit Nachfrage/Fehler, Refetchfehler, unveränderte Ausgaben und Verlaufsmomentaufnahmen. Null echte API-Anfragen oder Testdatensätze. Temporärer UI-Einstieg entfernt, main.tsx unverändert, lokaler Testserver beendet.

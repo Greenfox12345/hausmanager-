@@ -46,6 +46,8 @@
     "balance_entry_created": "已添加收支与工时记录",
     "balance_entry_updated": "已更新收支与工时记录",
     "balance_entry_deleted": "已删除收支与工时记录",
+    "balance_settlement_created": "已记录结算付款",
+    "balance_settlement_deleted": "已撤销结算付款记录",
     "variable_input": "变量输入"
   },
   "fields": {

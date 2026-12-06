@@ -46,6 +46,8 @@
     "balance_entry_created": "Balance effort recorded",
     "balance_entry_updated": "Balance effort updated",
     "balance_entry_deleted": "Balance effort deleted",
+    "balance_settlement_created": "Settlement payment recorded",
+    "balance_settlement_deleted": "Settlement payment record withdrawn",
     "variable_input": "Variable input"
   },
   "fields": {

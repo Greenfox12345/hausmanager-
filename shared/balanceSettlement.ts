@@ -15,6 +15,13 @@ export type BalanceSettlementMember = {
   isActive?: boolean;
 };
 
+export type BalanceSettlementTransfer = {
+  payerMemberId: number;
+  recipientMemberId: number;
+  amount: unknown;
+  deletedAt?: Date | string | null;
+};
+
 export type BalanceSettlementSuggestion = {
   payerMemberId: number;
   payerMemberName: string;
@@ -45,6 +52,7 @@ function toPositiveCents(amount: unknown): number {
 export function calculateBalanceSettlementSuggestions(
   entries: BalanceSettlementEntry[],
   members: BalanceSettlementMember[],
+  settlements: BalanceSettlementTransfer[] = [],
 ): BalanceSettlementResult {
   const participants = members
     .filter((member) => member.isActive !== false)
@@ -59,7 +67,7 @@ export function calculateBalanceSettlementSuggestions(
   }));
   const totalPaymentCents = paymentsByMember.reduce((sum, item) => sum + item.paymentCents, 0);
 
-  if (participants.length < 2 || totalPaymentCents === 0) {
+  if (participants.length < 2) {
     return { totalPaymentCents, participantCount: participants.length, suggestions: [] };
   }
 
@@ -71,6 +79,22 @@ export function calculateBalanceSettlementSuggestions(
     // jeweils einen Cent mehr. So stimmt die Summe immer genau.
     netCents: item.paymentCents - baseShareCents - (index < remainingCents ? 1 : 0),
   }));
+  const balanceByMember = new Map(balances.map(item => [item.member.id, item]));
+  for (const settlement of settlements) {
+    if (settlement.deletedAt != null || settlement.payerMemberId === settlement.recipientMemberId) continue;
+    const payer = balanceByMember.get(settlement.payerMemberId);
+    const recipient = balanceByMember.get(settlement.recipientMemberId);
+    // Wie bei Bestandsausgaben zählen nur aktive Mitglieder. Bei inaktiven/entfernten
+    // Beteiligten ignorieren wir BEIDE Seiten, nie nur eine (Netto-Summe bleibt null).
+    if (!payer || !recipient) continue;
+    const amount = Number(settlement.amount);
+    if (!Number.isFinite(amount) || amount < 0.01 || amount > 9999999
+      || !/^\d+(?:\.\d{1,2})?$/.test(String(amount))) continue;
+    const amountCents = toPositiveCents(settlement.amount);
+    if (!Number.isSafeInteger(amountCents) || amountCents <= 0) continue;
+    payer.netCents += amountCents;
+    recipient.netCents -= amountCents;
+  }
   const creditors = balances.filter((item) => item.netCents > 0).map((item) => ({ ...item }));
   const debtors = balances.filter((item) => item.netCents < 0).map((item) => ({ ...item, debtCents: -item.netCents }));
   const suggestions: BalanceSettlementSuggestion[] = [];

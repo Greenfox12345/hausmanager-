@@ -56,6 +56,8 @@
     "balance_entry_created": "Gasto registrado",
     "balance_entry_updated": "Gasto actualizado",
     "balance_entry_deleted": "Gasto eliminado",
+    "balance_settlement_created": "Pago de compensación registrado",
+    "balance_settlement_deleted": "Registro de pago de compensación retirado",
     "variable_input": "Entrada de variable"
   },
   "messages": {

@@ -23,6 +23,8 @@ const actionFallbacks: Record<string, string> = {
   balance_entry_created: "Bilanzaufwand erfasst",
   balance_entry_updated: "Bilanzaufwand aktualisiert",
   balance_entry_deleted: "Bilanzaufwand gelöscht",
+  balance_settlement_created: "Ausgleichszahlung erfasst",
+  balance_settlement_deleted: "Ausgleichszahlung zurückgenommen",
 };
 
 const weekdayKeys: Record<number, string> = {

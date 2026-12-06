@@ -46,6 +46,8 @@
     "balance_entry_created": "تم تسجيل إدخال الميزان",
     "balance_entry_updated": "تم تحديث إدخال الميزان",
     "balance_entry_deleted": "تم حذف إدخال الميزان",
+    "balance_settlement_created": "تم تسجيل دفعة التسوية",
+    "balance_settlement_deleted": "تم سحب سجل دفعة التسوية",
     "variable_input": "إدخال متغير"
   },
   "fields": {

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { useTranslation } from "react-i18next";
 import { format } from "date-fns";
@@ -21,6 +21,8 @@ import { getBalanceTaskLink } from "../../../shared/balanceTaskContext";
 import { getDateFnsLocaleSync } from "@/lib/i18n";
 import { BalanceEffortFields } from "@/components/BalanceEffortFields";
 import { ReceiptPhotos } from "@/components/ReceiptPhotos";
+import { BalanceSettlementDialog, type SettlementDialogDraft } from "@/components/BalanceSettlementDialog";
+import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 
 type EntryType = "payment" | "work";
 
@@ -48,6 +50,12 @@ export default function Balance() {
   const [description, setDescription] = useState("");
   const [occurredDate, setOccurredDate] = useState(() => format(new Date(), "yyyy-MM-dd"));
   const [manualEfforts, setManualEfforts] = useState<BalanceEffortDraftInput[]>([]);
+  const [recordDraft, setRecordDraft] = useState<(SettlementDialogDraft & { session: number }) | null>(null);
+  const dialogSequence = useRef(0);
+  const [removingSettlementId, setRemovingSettlementId] = useState<number | null>(null);
+  const [removingSettlement, setRemovingSettlement] = useState(false);
+  const removingRef = useRef(false);
+  const [removeSettlementError, setRemoveSettlementError] = useState("");
 
   const { data: members = [] } = trpc.household.getHouseholdMembers.useQuery(
     { householdId },
@@ -61,7 +69,11 @@ export default function Balance() {
     { householdId, memberId },
     { enabled: !!householdId && !!memberId },
   );
-  const { data: settlement } = trpc.balance.settlementSuggestions.useQuery(
+  const { data: settlement, isError: suggestionsError } = trpc.balance.settlementSuggestions.useQuery(
+    { householdId, memberId },
+    { enabled: !!householdId && !!memberId },
+  );
+  const { data: settlementRecords = [], isError: settlementRecordsError, isLoading: settlementsLoading } = trpc.balance.settlements.useQuery(
     { householdId, memberId },
     { enabled: !!householdId && !!memberId },
   );
@@ -91,6 +103,51 @@ export default function Balance() {
     },
     onError: (error) => toast.error(error.message),
   });
+  const removeSettlementMutation = trpc.balance.removeSettlement.useMutation();
+  const refreshSettlements = async () => {
+    const results = await Promise.allSettled([
+      utils.balance.settlements.invalidate({ householdId, memberId }, undefined, { throwOnError: true }),
+      utils.balance.settlementSuggestions.invalidate({ householdId, memberId }, undefined, { throwOnError: true }),
+      utils.household.getActivityHistory.invalidate(),
+      utils.activities.invalidate(),
+    ]);
+    if (results.some(result => result.status === "rejected")) throw new Error("Anzeige konnte nicht aktualisiert werden.");
+  };
+  const openRecordSettlement = (targetMemberId: number) => {
+    const validSuggestions = settlement?.suggestions.filter(suggestion =>
+      (suggestion.payerMemberId === targetMemberId || suggestion.recipientMemberId === targetMemberId) &&
+      activeMembers.some(candidate => candidate.id === suggestion.payerMemberId) &&
+      activeMembers.some(candidate => candidate.id === suggestion.recipientMemberId)
+    ) ?? [];
+    const suggestion = validSuggestions.find(candidate => candidate.payerMemberId === memberId || candidate.recipientMemberId === memberId) ?? validSuggestions[0];
+    const other = activeMembers.find(candidate => candidate.id !== targetMemberId);
+    if (!other) return;
+    setRecordDraft({
+      session: ++dialogSequence.current,
+      payerMemberId: suggestion?.payerMemberId ?? (targetMemberId === memberId ? memberId : activeMembers.some(candidate => candidate.id === memberId) ? memberId : other.id),
+      recipientMemberId: suggestion?.recipientMemberId ?? (targetMemberId === memberId ? other.id : targetMemberId),
+      amountCents: suggestion?.amountCents,
+    });
+  };
+  const confirmRemoveSettlement = async () => {
+    if (removingRef.current || removingSettlementId === null) return;
+    removingRef.current = true;
+    setRemovingSettlement(true);
+    setRemoveSettlementError("");
+    try {
+      await removeSettlementMutation.mutateAsync({ householdId, editorMemberId: memberId, settlementId: removingSettlementId });
+    } catch {
+      setRemoveSettlementError(t("balance:settlementRemoveFailed"));
+      removingRef.current = false;
+      setRemovingSettlement(false);
+      return;
+    }
+    toast.success(t("balance:settlementRemoved"));
+    try { await refreshSettlements(); } catch { toast.warning(t("balance:settlementRefreshFailed")); }
+    setRemovingSettlementId(null);
+    removingRef.current = false;
+    setRemovingSettlement(false);
+  };
 
   const resetForm = () => {
     setEntryType("payment");
@@ -198,8 +255,23 @@ export default function Balance() {
         </div>
 
         <div className="grid gap-3 sm:grid-cols-2">
-          {summary.map((total: any) => <Card key={total.memberId}><CardContent className="pt-5"><p className="font-semibold">{total.memberName}</p><div className="flex justify-between gap-3 mt-3 text-sm"><span className="text-muted-foreground">{t("balance:paid")}</span><strong>{Number(total.payments).toLocaleString(i18n.language, { style: "currency", currency: "EUR" })}</strong></div><div className="flex justify-between gap-3 mt-1 text-sm"><span className="text-muted-foreground">{t("balance:worked")}</span><strong>{minutesLabel(total.workMinutes)}</strong></div></CardContent></Card>)}
+          {summary.map((total: any) => {
+            const incoming = settlement?.suggestions.filter(suggestion => suggestion.recipientMemberId === total.memberId).reduce((sum, suggestion) => sum + suggestion.amountCents, 0) ?? 0;
+            const outgoing = settlement?.suggestions.filter(suggestion => suggestion.payerMemberId === total.memberId).reduce((sum, suggestion) => sum + suggestion.amountCents, 0) ?? 0;
+            const isActive = activeMembers.some(candidate => candidate.id === total.memberId);
+            return <Card key={total.memberId}><CardContent className="pt-5">
+              <p className="font-semibold break-words">{total.memberName}</p>
+              <div className="flex justify-between gap-3 mt-3 text-sm"><span className="text-muted-foreground">{t("balance:paid")}</span><strong>{Number(total.payments).toLocaleString(i18n.language, { style: "currency", currency: "EUR" })}</strong></div>
+              <div className="flex justify-between gap-3 mt-1 text-sm"><span className="text-muted-foreground">{t("balance:worked")}</span><strong>{minutesLabel(total.workMinutes)}</strong></div>
+              {isActive && settlement && <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-sm">
+                <span className="text-muted-foreground">{t(incoming > 0 ? "balance:settlementOpenCredit" : outgoing > 0 ? "balance:settlementOpenDebt" : "balance:settlementBalanced")}</span>
+                {(incoming > 0 || outgoing > 0) && <strong className={incoming > 0 ? "text-emerald-700" : "text-amber-700"}>{formatSettlementAmount(incoming || outgoing)}</strong>}
+              </div>}
+              {isActive ? <Button variant="outline" className="mt-3 w-full gap-2" onClick={() => openRecordSettlement(total.memberId)} disabled={activeMembers.length < 2 || suggestionsError || !settlement || settlementRecordsError} aria-label={t("balance:settlePerson", { name: total.memberName })} title={activeMembers.length < 2 ? t("balance:settlementNotEnoughMembers") : undefined}><HandCoins className="h-4 w-4 shrink-0" aria-hidden="true" />{t("balance:settle")}</Button> : <p className="mt-3 text-xs text-muted-foreground">{t("balance:settlementInactiveMember")}</p>}
+            </CardContent></Card>;
+          })}
         </div>
+        {(suggestionsError || settlementRecordsError) && <p role="alert" className="text-sm text-destructive">{t("balance:settlementLoadFailed")}</p>}
 
         <Card>
           <CardHeader><CardTitle className="text-lg">{t("balance:entries")}</CardTitle><CardDescription>{t("balance:editWindow")}</CardDescription></CardHeader>
@@ -264,6 +336,21 @@ export default function Balance() {
             })}
           </CardContent>
         </Card>
+        <Card>
+          <CardHeader><CardTitle className="text-lg">{t("balance:settlementRecords")}</CardTitle><CardDescription>{t("balance:settlementRecordsHint")}</CardDescription></CardHeader>
+          <CardContent className="space-y-3">
+            {settlementsLoading ? <div className="h-16 animate-pulse rounded-lg bg-muted" /> : settlementRecordsError ? <p role="alert" className="text-sm text-destructive">{t("balance:settlementLoadFailed")}</p> : settlementRecords.length === 0 ? <p className="text-sm text-muted-foreground py-4">{t("balance:settlementRecordsEmpty")}</p> : settlementRecords.map(record => <div key={record.id} className="flex gap-3 border-b py-3 last:border-0">
+              <HandCoins className="mt-1 h-5 w-5 shrink-0 text-emerald-700" aria-hidden="true" />
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex flex-wrap justify-between gap-2"><p className="font-medium break-words">{t("balance:settlementPaidFromTo", { payer: record.payerMemberName, recipient: record.recipientMemberName })}</p><strong>{Number(record.amount).toLocaleString(i18n.language, { style: "currency", currency: "EUR" })}</strong></div>
+                {record.description && <p className="whitespace-pre-wrap break-words text-sm">{record.description}</p>}
+                <p className="text-xs text-muted-foreground">{format(new Date(record.occurredAt), "d. MMMM yyyy", { locale: dateFnsLocale })}</p>
+                {record.historyActivityId && <Link href={`/history?activityId=${record.historyActivityId}`} className="inline-flex items-start gap-1 rounded-sm text-xs text-primary underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><HistoryIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /><span>{t("balance:viewHistory")}</span></Link>}
+              </div>
+              {record.recordedByMemberId === memberId && canModifyBalanceEntry(record.createdAt) && <Button variant="ghost" size="icon" className="shrink-0 text-destructive" aria-label={t("balance:settlementRemove")} onClick={() => { setRemoveSettlementError(""); setRemovingSettlementId(record.id); }}><Trash2 className="h-4 w-4" aria-hidden="true" /></Button>}
+            </div>)}
+          </CardContent>
+        </Card>
       </div>
       <Dialog open={createOpen || !!editingEntry} onOpenChange={(open) => { if (!open) { setCreateOpen(false); setEditingEntry(null); } }}>
       <DialogContent className="max-w-md"><DialogHeader><DialogTitle>{editingEntry ? t("balance:edit") : t("balance:create")}</DialogTitle><DialogDescription>{editingEntry ? t("balance:separateHint") : t("balance:multipleEffortsHint")}</DialogDescription></DialogHeader>{editingEntry ? renderForm() : <BalanceEffortFields householdId={householdId} memberId={memberId} defaultDescription="" onChange={setManualEfforts} />}<div className="space-y-2"><Label htmlFor="balance-date">{t("balance:date")}</Label><Input id="balance-date" type="date" value={occurredDate} onChange={(event) => setOccurredDate(event.target.value)} /></div><DialogFooter><Button variant="outline" onClick={() => { setCreateOpen(false); setEditingEntry(null); resetForm(); }}>{t("balance:cancel")}</Button><Button onClick={submit} disabled={createMutation.isPending || updateMutation.isPending}>{editingEntry ? t("balance:save") : t("balance:record")}</Button></DialogFooter></DialogContent>
@@ -274,6 +361,7 @@ export default function Balance() {
             <DialogTitle className="flex items-center gap-2"><HandCoins className="h-5 w-5" /> {t("balance:settlementTitle")}</DialogTitle>
             <DialogDescription>{t("balance:settlementDescription")}</DialogDescription>
           </DialogHeader>
+          <p className="text-xs text-muted-foreground">{t("balance:settlementActiveScopeHint")}</p>
           {!settlement ? <div className="h-24 animate-pulse rounded-lg bg-muted" /> : (
             <div className="space-y-3">
               <div className="rounded-lg border bg-muted/30 p-3 text-sm space-y-1">
@@ -282,7 +370,7 @@ export default function Balance() {
               </div>
               {settlement.participantCount < 2 ? (
                 <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">{t("balance:settlementNotEnoughMembers")}</p>
-              ) : settlement.totalPaymentCents === 0 ? (
+              ) : settlement.totalPaymentCents === 0 && settlement.suggestions.length === 0 ? (
                 <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">{t("balance:settlementNoPayments")}</p>
               ) : settlement.suggestions.length === 0 ? (
                 <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">{t("balance:settlementAlreadyBalanced")}</p>
@@ -303,6 +391,14 @@ export default function Balance() {
           <DialogFooter><Button onClick={() => setSettlementOpen(false)}>{t("balance:settlementClose")}</Button></DialogFooter>
         </DialogContent>
       </Dialog>
+      {recordDraft && <BalanceSettlementDialog key={recordDraft.session} householdId={householdId} memberId={memberId} members={activeMembers} initial={recordDraft} onClose={() => setRecordDraft(null)} onSaved={refreshSettlements} />}
+      <AlertDialog open={removingSettlementId !== null} onOpenChange={open => { if (!open && !removingRef.current) setRemovingSettlementId(null); }}>
+        <AlertDialogContent className="max-h-[90dvh] overflow-y-auto">
+          <AlertDialogHeader><AlertDialogTitle>{t("balance:settlementRemoveTitle")}</AlertDialogTitle><AlertDialogDescription>{t("balance:settlementRemoveHint")}</AlertDialogDescription></AlertDialogHeader>
+          {removeSettlementError && <p role="alert" className="text-sm text-destructive">{removeSettlementError}</p>}
+          <AlertDialogFooter><AlertDialogCancel disabled={removingSettlement}>{t("balance:cancel")}</AlertDialogCancel><Button variant="destructive" onClick={confirmRemoveSettlement} disabled={removingSettlement}>{t("balance:settlementRemove")}</Button></AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <BottomNav />
     </AppLayout>
   );

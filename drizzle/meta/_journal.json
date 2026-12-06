@@ -372,6 +372,13 @@
       "when": 1796230976721,
       "tag": "0064_tricky_spiral",
       "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "5",
+      "when": 1796568200895,
+      "tag": "0065_fancy_mercury",
+      "breakpoints": true
     }
   ]
 }

@@ -302,6 +302,9 @@ export default function History() {
               const photoUrls = parsePhotoUrls(activity);
               const isReceiptActivity = activity.action.startsWith("balance_entry_") ||
                 (activity.activityType === "shopping" && activity.action === "completed_batch");
+              const settlementSnapshot = (activity.metadata as any)?.settlement;
+              const isSettlementActivity = activity.action.startsWith("balance_settlement_") && settlementSnapshot;
+              const settlementValue = isSettlementActivity ? Number(settlementSnapshot.amount).toLocaleString(i18n.language, { style: "currency", currency: "EUR" }) : "";
               
               return (
                 <Card id={`activity-${activity.id}`} key={activity.id} className={`shadow-sm hover:shadow-md transition-shadow ${activity.id === focusedActivityId ? "ring-2 ring-primary ring-offset-2" : ""}`}>
@@ -315,7 +318,7 @@ export default function History() {
                       {/* Content */}
                       <div className="flex-1 min-w-0">
                         <div className="flex flex-wrap items-start justify-between gap-2 mb-1">
-                          <p className="min-w-0 break-words font-medium">{activity.description}</p>
+                          <p className="min-w-0 break-words font-medium">{isSettlementActivity ? `${t(`history:actions.${activity.action}`)}: ${t("balance:settlementPaidFromTo", { payer: settlementSnapshot.payerMemberName, recipient: settlementSnapshot.recipientMemberName })} (${settlementValue})` : activity.description}</p>
                           <span className="text-xs text-muted-foreground whitespace-nowrap">
                             {format(new Date(activity.createdAt), "dd.MM.yyyy HH:mm", { locale: dateFnsLocale })}
                           </span>
@@ -453,6 +456,15 @@ export default function History() {
                             {Array.isArray(balance.sourceItems) && balance.sourceItems.length > 0 && <div><span className="font-semibold">{t("balance:items")}:</span> {balance.sourceItems.map((item: { name: string; quantity?: string | null; unit?: string | null }) => `${item.name}${item.quantity ? ` (${formatQuantityDisplay(item.quantity, i18n.language, item.unit)})` : ""}`).join(", ")}</div>}
                           </div>;
                         })()}
+
+                        {isSettlementActivity && <div className="mt-2 space-y-1.5 break-words rounded-md border border-emerald-200 bg-emerald-50/60 p-3 text-sm">
+                          <div><span className="font-semibold">{t("balance:settlementPayer")}:</span> {settlementSnapshot.payerMemberName}</div>
+                          <div><span className="font-semibold">{t("balance:settlementRecipient")}:</span> {settlementSnapshot.recipientMemberName}</div>
+                          <div><span className="font-semibold">{t("balance:amount")}:</span> {settlementValue}</div>
+                          {settlementSnapshot.occurredAt && !Number.isNaN(new Date(settlementSnapshot.occurredAt).getTime()) && <div><span className="font-semibold">{t("balance:date")}:</span> {format(new Date(settlementSnapshot.occurredAt), "d. MMMM yyyy", { locale: dateFnsLocale })}</div>}
+                          {settlementSnapshot.description && <div className="whitespace-pre-wrap"><span className="font-semibold">{t("balance:settlementComment")}:</span> {settlementSnapshot.description}</div>}
+                          <p className="text-xs text-muted-foreground">{t("balance:settlementRecordsHint")}</p>
+                        </div>}
 
                         {activity.action === "completed_batch" && (activity.metadata as any)?.items && (() => {
                           const items = (activity.metadata as any).items as Array<string | { name: string; quantity?: string | null; unit?: string | null; details?: string | null; notes?: string | null }>;

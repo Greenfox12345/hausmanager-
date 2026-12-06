@@ -46,6 +46,8 @@
     "balance_entry_created": "Effort enregistré",
     "balance_entry_updated": "Effort mis à jour",
     "balance_entry_deleted": "Effort supprimé",
+    "balance_settlement_created": "Paiement de règlement enregistré",
+    "balance_settlement_deleted": "Enregistrement du paiement de règlement retiré",
     "variable_input": "Saisie de variable"
   },
   "fields": {

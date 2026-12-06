@@ -1,4 +1,4 @@
-import { int, bigint, mysqlEnum, mysqlTable, text, mediumtext, timestamp, varchar, boolean, datetime, json, decimal } from "drizzle-orm/mysql-core";
+import { int, bigint, mysqlEnum, mysqlTable, text, mediumtext, timestamp, varchar, boolean, datetime, json, decimal, index } from "drizzle-orm/mysql-core";
 import { relations, sql } from "drizzle-orm";
 
 /**
@@ -102,6 +102,28 @@ export const balanceEntries = mysqlTable("balance_entries", {
 
 export type BalanceEntry = typeof balanceEntries.$inferSelect;
 export type InsertBalanceEntry = typeof balanceEntries.$inferInsert;
+
+/** Bereits erfolgte Zahlungen zwischen Mitgliedern, niemals Ausgaben oder Arbeitszeit. */
+export const balanceSettlements = mysqlTable("balance_settlements", {
+  id: int("id").autoincrement().primaryKey(),
+  householdId: int("householdId").notNull().references(() => households.id, { onDelete: "cascade" }),
+  // Keine Mitglieds-FKs: Momentaufnahmen bleiben auch nach dem Entfernen einer Person erhalten.
+  payerMemberId: int("payerMemberId").notNull(),
+  payerMemberName: varchar("payerMemberName", { length: 255 }).notNull(),
+  recipientMemberId: int("recipientMemberId").notNull(),
+  recipientMemberName: varchar("recipientMemberName", { length: 255 }).notNull(),
+  recordedByMemberId: int("recordedByMemberId").notNull(),
+  amount: decimal("amount", { precision: 12, scale: 2 }).notNull(),
+  description: text("description").notNull(),
+  // Millisekunden erhalten, damit ein Wiederholungsrequest denselben Zeitpunkt vergleicht.
+  occurredAt: datetime("occurredAt", { fsp: 3 }).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  requestId: varchar("requestId", { length: 36 }).notNull().unique(),
+  deletedAt: timestamp("deletedAt"),
+}, table => [index("balance_settlements_household_idx").on(table.householdId)]);
+
+export type BalanceSettlement = typeof balanceSettlements.$inferSelect;
+export type InsertBalanceSettlement = typeof balanceSettlements.$inferInsert;
 
 /**
  * Notifications table - stores in-app and push notifications for household members
