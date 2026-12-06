@@ -1,5 +1,7 @@
+import { requireActivityActor } from "../beta-integration.activities.access";
 import { z } from "zod";
 import { publicProcedure, protectedProcedure, router } from "../_core/trpc";
+import { TRPCError } from "@trpc/server";
 import {
   getCalendarEventsByHousehold,
   getBorrowRequestById,
@@ -17,7 +19,7 @@ import {
   calendarEventCompleted,
 } from "../activityTexts";
 import { calendarEvents, householdMembers } from "../../drizzle/schema";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { getDb } from "../db";
 import { format } from "date-fns";
 
@@ -99,7 +101,8 @@ export const calendarRouter = router({
         icon: z.string().optional(),
       })
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      await requireActivityActor(ctx, input);
       const eventId = await createCalendarEvent({
         householdId: input.householdId,
         title: input.title,
@@ -142,19 +145,21 @@ export const calendarRouter = router({
         icon: z.string().optional(),
       })
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      await requireActivityActor(ctx, input);
       const db = await getDb();
       if (!db) throw new Error("Database not available");
 
       // Fetch existing event for change tracking
       const existing = await getCalendarEventById(input.id);
+      if (!existing || existing.householdId !== input.householdId) throw new TRPCError({ code: "NOT_FOUND" });
 
       const { id, householdId, memberId, startDate, endDate, ...rest } = input;
       const updateData: Record<string, unknown> = { ...rest };
       if (startDate) updateData.startDate = new Date(startDate);
       if (endDate) updateData.endDate = new Date(endDate);
 
-      await db.update(calendarEvents).set(updateData).where(eq(calendarEvents.id, id));
+      await db.update(calendarEvents).set(updateData).where(and(eq(calendarEvents.id, id), eq(calendarEvents.householdId, householdId)));
 
       // Build change summary
       const changeParts: string[] = [];
@@ -180,7 +185,7 @@ export const calendarRouter = router({
         action: "calendarEventUpdated",
         description: calendarEventUpdated(lang, eventTitle, memberName, changeParts.length > 0 ? changeParts.join(", ") : undefined),
         relatedItemId: id,
-        metadata: { calendar: { title: eventTitle, description: input.description ?? existing?.description ?? null, startDate: input.startDate ?? existing?.startDate ?? null, endDate: input.endDate ?? existing?.endDate ?? null, changes: changeParts } },
+        metadata: { betaDetails: { eventId: id, previousValues: { title: existing.title, description: existing.description, startDate: existing.startDate, endDate: existing.endDate, icon: existing.icon }, changedFields: Object.keys(updateData), newValues: updateData }, calendar: { title: eventTitle, description: input.description ?? existing?.description ?? null, startDate: input.startDate ?? existing?.startDate ?? null, endDate: input.endDate ?? existing?.endDate ?? null, changes: changeParts } },
       });
 
       return { success: true };
@@ -195,12 +200,16 @@ export const calendarRouter = router({
         memberId: z.number(),
       })
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      await requireActivityActor(ctx, input);
       // Fetch title before deletion
       const existing = await getCalendarEventById(input.id);
+      if (!existing || existing.householdId !== input.householdId) throw new TRPCError({ code: "NOT_FOUND" });
       const eventTitle = existing?.title ?? `#${input.id}`;
 
-      await deleteCalendarEvent(input.id);
+      const db = await getDb();
+      if (!db) throw new Error("Database not available");
+      await db.delete(calendarEvents).where(and(eq(calendarEvents.id, input.id), eq(calendarEvents.householdId, input.householdId)));
 
       // Activity log
       const household = await getHouseholdById(input.householdId);
@@ -212,7 +221,8 @@ export const calendarRouter = router({
         activityType: "calendar",
         action: "calendarEventDeleted",
         description: calendarEventDeleted(lang, eventTitle, memberName),
-        metadata: { calendar: { title: eventTitle, description: existing?.description ?? null, startDate: existing?.startDate ?? null, endDate: existing?.endDate ?? null } },
+        relatedItemId: input.id,
+        metadata: { betaDetails: { eventId: input.id, deletedEvent: { title: existing.title, description: existing.description, startDate: existing.startDate, endDate: existing.endDate, icon: existing.icon } }, calendar: { title: eventTitle, description: existing?.description ?? null, startDate: existing?.startDate ?? null, endDate: existing?.endDate ?? null } },
       });
 
       return { success: true };
@@ -227,16 +237,18 @@ export const calendarRouter = router({
         memberId: z.number(),
       })
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      await requireActivityActor(ctx, input);
       const db = await getDb();
       if (!db) throw new Error("Database not available");
-
+      const existing = await getCalendarEventById(input.id);
+      if (!existing || existing.householdId !== input.householdId) throw new TRPCError({ code: "NOT_FOUND" });
+      if (existing.isCompleted) return { success: true };
       await db.update(calendarEvents)
         .set({ isCompleted: true, completedAt: new Date() })
-        .where(eq(calendarEvents.id, input.id));
+        .where(and(eq(calendarEvents.id, input.id), eq(calendarEvents.householdId, input.householdId)));
 
       // Activity log
-      const existing = await getCalendarEventById(input.id);
       const eventTitle = existing?.title ?? `#${input.id}`;
       const household = await getHouseholdById(input.householdId);
       const lang = ((household?.language ?? "de") as "de" | "en" | "es" | "fr" | "zh" | "tr" | "ar");
@@ -248,7 +260,7 @@ export const calendarRouter = router({
         action: "calendarEventCompleted",
         description: calendarEventCompleted(lang, eventTitle, memberName),
         relatedItemId: input.id,
-        metadata: { calendar: { title: eventTitle, description: existing?.description ?? null, startDate: existing?.startDate ?? null, endDate: existing?.endDate ?? null } },
+        metadata: { betaDetails: { eventId: input.id, previousIsCompleted: existing.isCompleted, completedAt: new Date().toISOString(), startDate: existing.startDate, endDate: existing.endDate }, calendar: { title: eventTitle, description: existing?.description ?? null, startDate: existing?.startDate ?? null, endDate: existing?.endDate ?? null } },
       });
 
       return { success: true };

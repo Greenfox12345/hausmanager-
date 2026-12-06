@@ -24,6 +24,9 @@ import { inventoryAvailabilityRouter } from "./routers/inventoryAvailability";
 import { demoRouter } from "./routers/demo";
 import { unitsRouter } from "./routers/units";
 import { balanceRouter } from "./routers/balance";
+import { warehouseRouter } from "./routers/warehouse";
+import { warehouseAdvancedRouter } from "./routers/warehouseAdvanced";
+import { gardenRouter } from "./routers/garden";
 import { z } from "zod";
 import { deleteHousehold } from "./db";
 
@@ -64,6 +67,9 @@ export const appRouter = router({
   demo: demoRouter,
   units: unitsRouter,
   balance: balanceRouter,
+  warehouse: warehouseRouter,
+  warehouseAdvanced: warehouseAdvancedRouter,
+  garden: gardenRouter,
   // Admin router
   admin: router({
     deleteHousehold: protectedProcedure

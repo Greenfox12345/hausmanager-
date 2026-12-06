@@ -114,5 +114,11 @@
     "renameTitle": "Hane Adı",
     "renameSuccess": "Hane adı güncellendi"
   },
-  "admin": "Yönetici"
+  "admin": "Yönetici",
+  "statistics": {
+    "activities": "Etkinlikler",
+    "completedTasks": "Tamamlanan görevler",
+    "description": "Tamamlanan görevler ve yakın tarihli hane etkinlikleri",
+    "title": "Üye etkinliği"
+  }
 }

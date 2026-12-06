@@ -1,0 +1,44 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+vi.mock("../db", () => ({ getDb: vi.fn(), getUserBetaEnabled: vi.fn(), getHouseholdById: vi.fn(async () => ({ language: "de" })), createActivityLog: vi.fn() }));
+import { getDb, getUserBetaEnabled, createActivityLog } from "../db";
+import { warehouseRouter } from "./warehouse";
+import { warehouseAdvancedRouter } from "./warehouseAdvanced";
+import { createWarehouseTestDb } from "../lib/beta-integration.warehouse.test-db";
+import { getTransactionConnection } from "../dbTransactionContext";
+import { activityHistory } from "../../drizzle/schema";
+const actor = { householdId: 12, memberId: 1 };
+const caller = (id = 101) => warehouseRouter.createCaller({ user: { id } } as any);
+const advanced = (id = 101) => warehouseAdvancedRouter.createCaller({ user: { id } } as any);
+function setup(options: Parameters<typeof createWarehouseTestDb>[0] = {}) {
+  const f = createWarehouseTestDb(options);
+  vi.mocked(getDb).mockImplementation(async () => getTransactionConnection() ?? f.db);
+  vi.mocked(getUserBetaEnabled).mockResolvedValue(true);
+  vi.mocked(createActivityLog).mockImplementation(async (value: any) => { await f.db.insert(activityHistory).values(value); });
+  return f;
+}
+const book = (movementType: "inbound" | "outbound" | "transfer" | "correction", quantity = 2) => caller().recordMovement({ ...actor, itemId: 34, movementType, quantity, sourceLocationId: movementType === "inbound" || movementType === "correction" ? undefined : 4, targetLocationId: movementType === "outbound" ? undefined : movementType === "transfer" ? 5 : 4, correctionDelta: movementType === "correction" ? -quantity : undefined });
+beforeEach(() => vi.clearAllMocks());
+describe("Warehouse source cases with verified own actors and atomic Core quantities", () => {
+  it("creates a stable internal label only once", async () => { const f=setup(); const a=await caller().createInternalBarcode({ ...actor,itemId:34 }); const b=await caller().createInternalBarcode({ ...actor,itemId:34 }); expect(a.code).toBe("HH12-INV34"); expect(b.existed).toBe(true); expect(f.tables.inventory_item_barcodes).toHaveLength(1); });
+  it("resolves a scanned own household code", async () => { setup(); await caller().createBarcode({ ...actor,itemId:34,code:"4006381333931" }); expect(await caller().resolveBarcode({ ...actor,code:" 4006381333931 " })).toMatchObject({ itemId:34,itemName:"Mehl" }); });
+  it("rejects a code assigned to another article", async () => { const f=setup(); f.tables.inventory_item_barcodes.push({ id:9,householdId:12,inventoryItemId:99,code:"4006381333931" }); await expect(caller().createBarcode({ ...actor,itemId:34,code:"4006381333931" })).rejects.toMatchObject({ code:"CONFLICT" }); });
+  it("keeps leading zeroes in external GTIN", async () => { const f=setup(); await caller().createBarcode({ ...actor,itemId:34,code:"04006381333931" }); expect(f.tables.inventory_item_barcodes[0]).toMatchObject({ code:"04006381333931",codeType:"gtin" }); });
+  it("ten legacy units plus inbound three are thirteen", async () => { const f=setup(); await book("inbound",3); expect(f.tables.inventory_items[0].quantity).toBe("13.000"); expect(f.tables.inventory_stock_movements.map(row=>row.movementType)).toEqual(["initial","inbound"]); });
+  it("viewer cannot book", async () => { const f=setup({ role:"viewer" }); await expect(book("inbound")).rejects.toMatchObject({ code:"FORBIDDEN" }); expect(f.writes).toHaveLength(0); });
+  it("operator can book inbound", async () => { const f=setup({ role:"operator" }); await book("inbound",3); expect(f.tables.inventory_items[0].quantity).toBe("13.000"); });
+  it("operator cannot correct", async () => { setup({ role:"operator" }); await expect(book("correction")).rejects.toMatchObject({ code:"FORBIDDEN" }); });
+  it("role changes require second person's authenticated caller, not spoofed member", async () => { setup(); await advanced().setMemberPermission({ ...actor,targetMemberId:2,role:"operator" }); await expect(caller().recordMovement({ householdId:12,memberId:2,itemId:34,movementType:"inbound",quantity:1,targetLocationId:4 })).rejects.toMatchObject({ code:"FORBIDDEN" }); await expect(caller(102).recordMovement({ householdId:12,memberId:2,itemId:34,movementType:"inbound",quantity:1,targetLocationId:4 })).resolves.toMatchObject({ success:true }); });
+  it("insufficient outbound rolls back baseline and audit", async () => { const f=setup(); await expect(book("outbound",11)).rejects.toMatchObject({ code:"BAD_REQUEST" }); expect(f.writes).toHaveLength(0); expect(f.tables.inventory_items[0].quantity).toBe("10.000"); });
+  it("outbound updates overall total", async () => { const f=setup(); await book("outbound"); expect(f.tables.inventory_items[0].quantity).toBe("8.000"); });
+  it("transfer preserves total across locations", async () => { const f=setup(); await book("transfer"); expect(f.tables.inventory_items[0].quantity).toBe("10.000"); expect(f.tables.inventory_warehouse_stock.map(row=>row.quantity)).toEqual(["8.000","2.000"]); });
+  it("signed negative correction retains sign", async () => { const f=setup(); await book("correction"); expect(f.tables.inventory_stock_movements[1].quantity).toBe("-2.000"); });
+  it("reversal creates linked counter-entry", async () => { const f=setup(); const m=await book("inbound",3); await caller().reverseMovement({ ...actor,movementId:m.movementId,note:"Wrong delivery" }); expect(f.tables.inventory_items[0].quantity).toBe("10.000"); expect(f.tables.inventory_stock_movements[2]).toMatchObject({ movementType:"outbound",reversalOfMovementId:m.movementId }); });
+  it("second reversal is idempotent without writes", async () => { const f=setup(); const m=await book("inbound",3); const a=await caller().reverseMovement({ ...actor,movementId:m.movementId }); const length=f.writes.length; const b=await caller().reverseMovement({ ...actor,movementId:m.movementId }); expect(b.reversalMovementId).toBe(a.reversalMovementId); expect(f.writes.length).toBe(length); });
+  it("reversal cannot create negative stock", async () => { const f=setup(); const m=await book("inbound",3); await book("outbound",12); await expect(caller().reverseMovement({ ...actor,movementId:m.movementId })).rejects.toMatchObject({ code:"BAD_REQUEST" }); expect(f.tables.inventory_items[0].quantity).toBe("1.000"); });
+  it("minimum stock setup retains legacy quantity", async () => { const f=setup(); await caller().setMinimumStock({ ...actor,itemId:34,locationId:4,minimumStock:11 }); expect(f.tables.inventory_items[0].quantity).toBe("10.000"); expect(f.tables.inventory_warehouse_stock[0].minimumStock).toBe("11"); });
+  it("recent history includes transfer relations", async () => { setup(); await book("transfer"); const rows=await caller().listMovements({ ...actor,limit:8 }); expect(rows.find(row=>row.movementType==="transfer")).toMatchObject({ sourceLocationId:4,targetLocationId:5 }); });
+  it("viewer reads with missing safe role and no read side effects", async () => { const f=setup({ role:null }); expect(await caller().listMovements(actor)).toEqual([]); expect(f.writes).toHaveLength(0); });
+  it("export has no dashboard preview truncation", async () => { setup(); await book("inbound",1); expect(await caller().exportMovements(actor)).toHaveLength(2); });
+  it("trend reads separate movement and unit arrays", async () => { setup(); expect(await caller().getMovementTrend({ ...actor,days:30 })).toEqual({ movements:[],units:[] }); });
+  it("spoofed member cannot read feature data", async () => { const f=setup(); await expect(caller().listMovements({ householdId:12,memberId:99 })).rejects.toMatchObject({ code:"FORBIDDEN" }); expect(f.writes).toHaveLength(0); });
+});

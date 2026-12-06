@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { Column, Param, SQL, StringChunk } from "drizzle-orm";
 import { activityHistory, balanceEntries, householdMembers, households, inventoryItems, itemUnits, shoppingItems } from "../drizzle/schema";
 import { shoppingRouter } from "./routers/shopping";
 import { balanceRouter } from "./routers/balance";
@@ -10,7 +11,14 @@ import { getValidBalanceEfforts } from "../shared/balanceEffortDrafts";
 
 const guard = vi.hoisted(() => ({ drizzle: vi.fn(() => { throw new Error("Echte DB-Verbindung im Belegtest verboten"); }) }));
 vi.mock("drizzle-orm/mysql2", () => ({ drizzle: guard.drizzle }));
-const ctx = { user: null, req: {}, res: {} } as TrpcContext;
+const user: NonNullable<TrpcContext["user"]> = {
+  id: 9, openId: "local-shopping-fixture", name: "Ada", email: "ada@example.invalid",
+  passwordHash: null, profileImageUrl: null, loginMethod: "email", role: "user", betaEnabled: false,
+  createdAt: new Date("2026-11-23T12:00:00Z"), updatedAt: new Date("2026-11-23T12:00:00Z"), lastSignedIn: new Date("2026-11-23T12:00:00Z"),
+};
+const ownMember = { id: 4, userId: user.id, householdId: 3, isActive: true, memberName: "Ada" };
+const household = { id: 3, name: "Lokaler Fixturehaushalt", language: "de", createdBy: user.id };
+const ctx = { user, req: {}, res: {} } as TrpcContext;
 const photoA = { url: "/manus-storage/beleg-a.jpg", filename: "Kassenzettel A.jpg" };
 const photoB = { url: "https://example.invalid/beleg-b.jpg", filename: "Kassenzettel B.jpg" };
 const inventoryPhoto = { url: "/manus-storage/inventar.jpg", filename: "Inventarfoto.jpg" };
@@ -24,7 +32,32 @@ const payload = {
   householdId: 3, memberId: 4, itemIds: [21], comment: "Geprüft.\n  Alles da!", balanceEfforts: efforts,
   itemsToInventory: [{ itemId: 21, name: source.name, categoryId: 5, details: "", ownershipType: "household" as const, photoUrls: [inventoryPhoto] }],
 };
-type Effect = { table: unknown; row: Record<string, any> };
+type Row = Record<string, any>;
+type Effect = { table: unknown; row: Row };
+
+/** Reale Drizzle-WHEREs auswerten; unbekannte Bedingungen niemals freigeben. */
+function matchesWhere(table: unknown, row: Row, condition: SQL | undefined): boolean {
+  if (!condition) return true;
+  const chunks = condition.queryChunks.filter(chunk => !(chunk instanceof StringChunk && chunk.value.join("") === ""));
+  const text = (chunk: unknown) => chunk instanceof StringChunk ? chunk.value.join("").trim() : undefined;
+  if (chunks.length === 3 && text(chunks[0]) === "(" && chunks[1] instanceof SQL && text(chunks[2]) === ")") {
+    return matchesWhere(table, row, chunks[1]);
+  }
+  if (chunks.some(chunk => text(chunk) === "and")) {
+    if (chunks.some(chunk => !(chunk instanceof SQL) && text(chunk) !== "and")) throw new Error("Unerwartete AND-Bedingung im lokalen MockDb");
+    return chunks.filter((chunk): chunk is SQL => chunk instanceof SQL).every(chunk => matchesWhere(table, row, chunk));
+  }
+  if (chunks.length === 3 && chunks[0] instanceof Column) {
+    const key = Object.keys(table as Row).find(key => (table as Row)[key] === chunks[0]);
+    if (!key) throw new Error("WHERE-Spalte gehört nicht zur lokalen Fixture-Tabelle");
+    if (text(chunks[1]) === "=" && chunks[2] instanceof Param) return row[key] === chunks[2].value;
+    if (text(chunks[1]) === "in" && Array.isArray(chunks[2]) && chunks[2].every(value => value instanceof Param)) {
+      return chunks[2].some(value => row[key] === value.value);
+    }
+  }
+  throw new Error("Nicht unterstützte WHERE-Bedingung im lokalen MockDb");
+}
+
 
 /** Führt reale DB-Helfer am requestlokalen Mock aus; alle Schreibvorgänge werden erst am Commit sichtbar. */
 function memoryTransaction(failureAt?: "balance" | "balanceLog" | "inventory" | "completion") {
@@ -34,22 +67,25 @@ function memoryTransaction(failureAt?: "balance" | "balanceLog" | "inventory" | 
   const lock = vi.fn();
   const query = (table: unknown, pending: Effect[] = committed) => {
     const values = table === shoppingItems ? rows
-      : table === households ? [{ id: 3, language: "de" }]
+      : table === households ? [household]
       : table === householdMembers ? [
-          { id: 4, householdId: 3, memberName: "Ada", isActive: true },
-          { id: 7, householdId: 3, memberName: "Ben", isActive: true },
-          { id: 8, householdId: 3, memberName: "Inaktiv", isActive: false },
+          ownMember,
+          { id: 7, userId: 10, householdId: 3, memberName: "Ben", isActive: true },
+          { id: 8, userId: 11, householdId: 3, memberName: "Inaktiv", isActive: false },
         ]
-      : table === itemUnits ? [{ id: 2, name: "Stück", symbol: "Stk" }]
+      : table === itemUnits ? [{ id: 2, householdId: 3, name: "Stück", symbol: "Stk" }]
       : table === balanceEntries ? committed.filter(effect => effect.table === balanceEntries).map(effect => effect.row)
-      : table === activityHistory ? pending.filter(effect => effect.table === activityHistory).map(effect => ({ id: effect.row.id, relatedItemId: effect.row.relatedItemId }))
+      : table === activityHistory ? pending.filter(effect => effect.table === activityHistory).map(effect => effect.row)
       : [];
+    let condition: SQL | undefined;
+    let count: number | undefined;
+    const selected = () => values.filter(row => matchesWhere(table, row, condition)).slice(0, count);
     const chain: any = {
-      where: () => chain,
+      where: (predicate: SQL) => { condition = predicate; return chain; },
       orderBy: () => chain,
-      limit: async (n: number) => values.slice(0, n),
-      for: async () => { lock(); return values; },
-      then: (resolve: (value: unknown) => unknown) => Promise.resolve(values).then(resolve),
+      limit: (n: number) => { count = n; return chain; },
+      for: async () => { lock(); return selected(); },
+      then: (resolve: (value: unknown) => unknown) => Promise.resolve(selected()).then(resolve),
     };
     return chain;
   };

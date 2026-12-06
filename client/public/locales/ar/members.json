@@ -114,5 +114,11 @@
     "renameTitle": "اسم المنزل",
     "renameSuccess": "تم تحديث اسم المنزل"
   },
-  "admin": "مسؤول"
+  "admin": "مسؤول",
+  "statistics": {
+    "activities": "الأنشطة",
+    "completedTasks": "المهام المكتملة",
+    "description": "المهام المكتملة وأنشطة المنزل الحديثة",
+    "title": "نشاط الأعضاء"
+  }
 }

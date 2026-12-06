@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useUserAuth } from "@/contexts/UserAuthContext";
+import { Switch } from "@/components/ui/switch";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,10 +22,38 @@ export function UserProfileDialog({ open, onOpenChange }: UserProfileDialogProps
   const { t } = useTranslation(["common"]);
   const utils = trpc.useUtils();
   
-  // Get current profile
-  const { data: profile, isLoading } = trpc.userProfile.getProfile.useQuery(undefined, {
-    enabled: open,
-  });
+  const auth = useUserAuth();
+  const profile = auth.profile;
+  const isLoading = auth.profileLoading;
+  const identity = { userId: auth.user?.id ?? null, generation: auth.generation };
+  const fileIdentity = useRef(identity);
+  const [betaPending, setBetaPending] = useState(false);
+  const betaMutation = trpc.userProfile.setBetaEnabled.useMutation();
+  const begin = () => {
+    if (!auth.profileReady || !auth.isIdentityCurrent(identity)) return false;
+    return true;
+  };
+  const invalidatePhoto = () => {
+    utils.userProfile.getProfile.invalidate();
+    utils.userAuth.getCurrentUser.invalidate();
+    utils.household.getHouseholdMembers.invalidate();
+  };
+  const handleBetaChange = async (betaEnabled: boolean) => {
+    if (!begin() || betaPending || profile?.betaAvailable !== true) return;
+    const snapshot = identity;
+    auth.revokeBeta(); // both directions blocked until fresh server proof; OFF is immediate
+    setBetaPending(true);
+    try {
+      const result = await betaMutation.mutateAsync({ betaEnabled });
+      if (result.betaEnabled !== betaEnabled || result.userId !== snapshot.userId || !auth.confirmBetaChange(result.userId, snapshot.generation)) return;
+      toast.success(t("common:profile.betaUpdated"));
+    } catch {
+      if (auth.isIdentityCurrent(snapshot)) toast.error(t("common:profile.betaUpdateError"));
+      // No optimistic rollback to the old true cache on failed OFF.
+    } finally {
+      if (auth.isIdentityCurrent(snapshot)) setBetaPending(false);
+    }
+  };
 
   // Form states
   const [name, setName] = useState("");
@@ -37,70 +67,21 @@ export function UserProfileDialog({ open, onOpenChange }: UserProfileDialogProps
   const [selectedImageForCrop, setSelectedImageForCrop] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Update profile mutation
-  const updateProfileMutation = trpc.userProfile.updateProfile.useMutation({
-    onSuccess: () => {
-      toast.success(t("common:profile.updated", "Profil erfolgreich aktualisiert"));
-      utils.userProfile.getProfile.invalidate();
-      utils.userAuth.getCurrentUser.invalidate();
-      resetProfileForm();
-    },
-    onError: (error) => {
-      toast.error(error.message || t("common:profile.updateError", "Fehler beim Aktualisieren des Profils"));
-    },
-  });
+  const updateProfileMutation = trpc.userProfile.updateProfile.useMutation();
+  const uploadProfileImageMutation = trpc.userProfile.uploadProfileImage.useMutation();
+  const deleteProfileImageMutation = trpc.userProfile.deleteProfileImage.useMutation();
+  const changePasswordMutation = trpc.userProfile.changePassword.useMutation();
 
-  // Upload profile image mutation
-  const uploadProfileImageMutation = trpc.userProfile.uploadProfileImage.useMutation({
-    onSuccess: (data) => {
-      toast.success(t("common:profile.imageUploaded", "Profilbild erfolgreich hochgeladen"));
-      utils.userProfile.getProfile.invalidate();
-      utils.userAuth.getCurrentUser.invalidate();
-      setProfileImagePreview(null);
-      setIsUploading(false);
-    },
-    onError: (error) => {
-      toast.error(error.message || t("common:profile.imageUploadError", "Fehler beim Hochladen des Profilbilds"));
-      setIsUploading(false);
-    },
-  });
-
-  // Delete profile image mutation
-  const deleteProfileImageMutation = trpc.userProfile.deleteProfileImage.useMutation({
-    onSuccess: () => {
-      toast.success(t("common:profile.imageDeleted", "Profilbild erfolgreich entfernt"));
-      utils.userProfile.getProfile.invalidate();
-      utils.userAuth.getCurrentUser.invalidate();
-    },
-    onError: (error) => {
-      toast.error(error.message || t("common:profile.imageDeleteError", "Fehler beim Entfernen des Profilbilds"));
-    },
-  });
-
-  // Change password mutation
-  const changePasswordMutation = trpc.userProfile.changePassword.useMutation({
-    onSuccess: () => {
-      toast.success(t("common:profile.passwordChanged", "Passwort erfolgreich geändert"));
-      resetPasswordForm();
-    },
-    onError: (error) => {
-      toast.error(error.message || t("common:profile.passwordChangeError", "Fehler beim Ändern des Passworts"));
-    },
-  });
-
-  // Initialize form when profile loads
-  useState(() => {
-    if (profile) {
-      setName(profile.name || "");
-      setEmail(profile.email || "");
-    }
-  });
-
-  // Update form when profile changes
-  if (profile && name === "" && email === "") {
-    setName(profile.name || "");
-    setEmail(profile.email || "");
-  }
+  const readerRef = useRef<FileReader | null>(null);
+  useEffect(() => {
+    setName(profile?.name || ""); setEmail(profile?.email || "");
+  }, [profile?.id, profile?.name, profile?.email, auth.generation]);
+  useEffect(() => {
+    setCurrentPassword(""); setNewPassword(""); setConfirmPassword("");
+    setProfileImagePreview(null); setSelectedImageForCrop(null); setCropEditorOpen(false);
+    setIsUploading(false); setBetaPending(false);
+    return () => { readerRef.current?.abort(); };
+  }, [auth.user?.id, auth.generation]);
 
   const resetProfileForm = () => {
     if (profile) {
@@ -117,10 +98,11 @@ export function UserProfileDialog({ open, onOpenChange }: UserProfileDialogProps
 
   const handleImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
+    if (!file || !begin()) return;
+    fileIdentity.current = identity;
 
     // Validate file type
-    if (!file.type.startsWith("image/")) {
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
       toast.error("Bitte wählen Sie eine Bilddatei aus");
       return;
     }
@@ -132,8 +114,12 @@ export function UserProfileDialog({ open, onOpenChange }: UserProfileDialogProps
     }
 
     // Read image and open crop editor
+    readerRef.current?.abort();
     const reader = new FileReader();
+    readerRef.current = reader;
+    const fileSnapshot = identity;
     reader.onload = (event) => {
+      if (!auth.isIdentityCurrent(fileSnapshot)) return;
       const imageDataUrl = event.target?.result as string;
       setSelectedImageForCrop(imageDataUrl);
       setCropEditorOpen(true);
@@ -146,29 +132,38 @@ export function UserProfileDialog({ open, onOpenChange }: UserProfileDialogProps
     }
   };
 
+  const cropSnapshot = fileIdentity.current;
   const handleCropComplete = (croppedImageDataUrl: string) => {
+    if (!auth.isIdentityCurrent(cropSnapshot)) return;
     setProfileImagePreview(croppedImageDataUrl);
     setCropEditorOpen(false);
     setSelectedImageForCrop(null);
   };
 
   const handleUploadImage = async () => {
-    if (!profileImagePreview) return;
-
+    if (!profileImagePreview || !begin() || !auth.isIdentityCurrent(fileIdentity.current)) return;
+    const snapshot = identity;
     setIsUploading(true);
-    await uploadProfileImageMutation.mutateAsync({
-      imageData: profileImagePreview,
-      mimeType: "image/jpeg",
-    });
+    try {
+      await uploadProfileImageMutation.mutateAsync({ imageData: profileImagePreview, mimeType: "image/jpeg" });
+      if (!auth.isIdentityCurrent(snapshot)) return;
+      toast.success(t("common:profile.imageUploaded")); invalidatePhoto(); setProfileImagePreview(null);
+    } catch {
+      if (auth.isIdentityCurrent(snapshot)) toast.error(t("common:profile.imageUploadError"));
+    } finally { if (auth.isIdentityCurrent(snapshot)) setIsUploading(false); }
   };
-
   const handleDeleteImage = async () => {
-    if (confirm(t("common:profile.confirmDeleteImage", "Möchten Sie Ihr Profilbild wirklich entfernen?"))) {
+    if (!begin() || !confirm(t("common:profile.confirmDeleteImage"))) return;
+    const snapshot = identity;
+    try {
       await deleteProfileImageMutation.mutateAsync();
-    }
+      if (!auth.isIdentityCurrent(snapshot)) return;
+      toast.success(t("common:profile.imageDeleted")); invalidatePhoto();
+    } catch { if (auth.isIdentityCurrent(snapshot)) toast.error(t("common:profile.imageDeleteError")); }
   };
 
-  const handleUpdateProfile = () => {
+  const handleUpdateProfile = async () => {
+    if (!begin()) return;
     if (!name.trim()) {
       toast.error(t("common:profile.nameRequired", "Name darf nicht leer sein"));
       return;
@@ -186,13 +181,17 @@ export function UserProfileDialog({ open, onOpenChange }: UserProfileDialogProps
       return;
     }
 
-    updateProfileMutation.mutate({
-      name: name.trim(),
-      email: email.trim(),
-    });
+    const snapshot = identity;
+    try {
+      await updateProfileMutation.mutateAsync({ name: name.trim(), email: email.trim() });
+      if (!auth.isIdentityCurrent(snapshot)) return;
+      toast.success(t("common:profile.updated"));
+      utils.userProfile.getProfile.invalidate(); utils.userAuth.getCurrentUser.invalidate(); resetProfileForm();
+    } catch { if (auth.isIdentityCurrent(snapshot)) toast.error(t("common:profile.updateError")); }
   };
 
-  const handleChangePassword = () => {
+  const handleChangePassword = async () => {
+    if (!begin()) return;
     if (!currentPassword) {
       toast.error(t("common:profile.currentPasswordRequired", "Bitte geben Sie Ihr aktuelles Passwort ein"));
       return;
@@ -213,10 +212,12 @@ export function UserProfileDialog({ open, onOpenChange }: UserProfileDialogProps
       return;
     }
 
-    changePasswordMutation.mutate({
-      currentPassword,
-      newPassword,
-    });
+    const snapshot = identity;
+    try {
+      await changePasswordMutation.mutateAsync({ currentPassword, newPassword });
+      if (!auth.isIdentityCurrent(snapshot)) return;
+      toast.success(t("common:profile.passwordChanged")); resetPasswordForm();
+    } catch { if (auth.isIdentityCurrent(snapshot)) toast.error(t("common:profile.passwordChangeError")); }
   };
 
   return (
@@ -234,13 +235,23 @@ export function UserProfileDialog({ open, onOpenChange }: UserProfileDialogProps
             <Loader2 className="h-6 w-6 animate-spin text-gray-400" />
           </div>
         ) : (
-          <Tabs defaultValue="general" className="w-full">
+          <Tabs key={`${auth.user?.id}:${auth.generation}`} defaultValue="general" className="w-full">
             <TabsList className="grid w-full grid-cols-2">
               <TabsTrigger value="general">{t("common:profile.tabGeneral", "Allgemein")}</TabsTrigger>
               <TabsTrigger value="password">{t("common:profile.tabPassword", "Passwort ändern")}</TabsTrigger>
             </TabsList>
 
             <TabsContent value="general" className="space-y-4 mt-4">
+              <div className="rounded-lg border p-3 space-y-2">
+                <div className="flex items-center justify-between gap-3">
+                  <Label htmlFor="personal-beta">{t("common:profile.betaSettings")}</Label>
+                  <Switch id="personal-beta" checked={auth.personalBetaEnabled}
+                    disabled={!auth.profileReady || profile?.betaAvailable !== true || betaPending}
+                    onCheckedChange={handleBetaChange} />
+                </div>
+                <p className="text-sm text-muted-foreground">{t("common:profile.betaDescription")}</p>
+                {profile?.betaAvailable === false && <p role="status" className="text-sm text-destructive">{t("common:profile.betaUpdateError")}</p>}
+              </div>
               {/* Profile Image Section */}
               <div className="space-y-2">
                 <Label>{t("common:profile.profileImage", "Profilbild")}</Label>
@@ -262,7 +273,7 @@ export function UserProfileDialog({ open, onOpenChange }: UserProfileDialogProps
                         <Button
                           size="sm"
                           onClick={handleUploadImage}
-                          disabled={isUploading}
+                          disabled={isUploading || !auth.profileReady}
                         >
                           {isUploading ? (
                             <>
@@ -280,7 +291,7 @@ export function UserProfileDialog({ open, onOpenChange }: UserProfileDialogProps
                           size="sm"
                           variant="outline"
                           onClick={() => setProfileImagePreview(null)}
-                          disabled={isUploading}
+                          disabled={isUploading || !auth.profileReady}
                         >
                           <X className="mr-2 h-4 w-4" />
                           {t("common:actions.cancel")}
@@ -349,7 +360,7 @@ export function UserProfileDialog({ open, onOpenChange }: UserProfileDialogProps
               <div className="flex gap-2 pt-2">
                 <Button
                   onClick={handleUpdateProfile}
-                  disabled={updateProfileMutation.isPending}
+                  disabled={updateProfileMutation.isPending || !auth.profileReady}
                   className="flex-1"
                 >
                   {updateProfileMutation.isPending ? (
@@ -364,7 +375,7 @@ export function UserProfileDialog({ open, onOpenChange }: UserProfileDialogProps
                 <Button
                   variant="outline"
                   onClick={resetProfileForm}
-                  disabled={updateProfileMutation.isPending}
+                  disabled={updateProfileMutation.isPending || !auth.profileReady}
                 >
                   {t("common:actions.reset", "Zurücksetzen")}
                 </Button>
@@ -409,7 +420,7 @@ export function UserProfileDialog({ open, onOpenChange }: UserProfileDialogProps
               <div className="flex gap-2 pt-2">
                 <Button
                   onClick={handleChangePassword}
-                  disabled={changePasswordMutation.isPending}
+                  disabled={changePasswordMutation.isPending || !auth.profileReady}
                   className="flex-1"
                 >
                   {changePasswordMutation.isPending ? (
@@ -424,7 +435,7 @@ export function UserProfileDialog({ open, onOpenChange }: UserProfileDialogProps
                 <Button
                   variant="outline"
                   onClick={resetPasswordForm}
-                  disabled={changePasswordMutation.isPending}
+                  disabled={changePasswordMutation.isPending || !auth.profileReady}
                 >
                   {t("common:actions.reset", "Zurücksetzen")}
                 </Button>

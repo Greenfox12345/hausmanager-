@@ -1,3 +1,4 @@
+import { useBetaAccess } from "@/hooks/useBetaAccess";
 import { useLocation } from "wouter";
 import { useCompatAuth } from "@/hooks/useCompatAuth";
 import { useUserAuth } from "@/contexts/UserAuthContext";
@@ -23,7 +24,7 @@ import {
 import { Progress } from "@/components/ui/progress";
 import { toast } from "sonner";
 import {
-  ArrowLeft, Users, LogOut, Plus, Copy, Check, Globe, Home, Lock,
+  ArrowLeft, Users, LogOut, Plus, Copy, Check, Globe, Home, Lock, BarChart3, Activity,
   DoorOpen, Trash2, Vote, Undo2, Crown, Link2, UserX, ExternalLink,
   Pencil, X,
 } from "lucide-react";
@@ -75,6 +76,12 @@ export default function Members() {
   const { data: members = [], isLoading, refetch: refetchMembers } = trpc.household.getHouseholdMembers.useQuery(
     { householdId: household?.householdId ?? 0 },
     { enabled: !!household }
+  );
+
+  const betaAccess = useBetaAccess({ householdId: household?.householdId, memberId: member?.memberId });
+  const { data: memberStatistics = [] } = trpc.household.getMemberStatistics.useQuery(
+    { householdId: household?.householdId ?? 0 },
+    { enabled: betaAccess.enabled, trpc: { abortOnUnmount: true } }
   );
 
   // Household language settings
@@ -627,6 +634,37 @@ export default function Members() {
             )}
           </CardContent>
         </Card>
+
+        {betaAccess.enabled && (
+        <Card className="mb-6 shadow-sm">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <BarChart3 className="h-5 w-5" />
+              {t("members:statistics.title", "Mitgliederaktivität")}
+            </CardTitle>
+            <CardDescription>{t("members:statistics.description", "Erledigte Aufgaben und jüngste Aktivitäten im Haushalt")}</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {memberStatistics.map((stat) => (
+              <div key={stat.memberId} className="flex items-center gap-3 rounded-lg border p-3">
+                <Avatar className="h-9 w-9">
+                  <AvatarImage src={stat.photoUrl || undefined} alt={stat.memberName} />
+                  <AvatarFallback>{getInitials(stat.memberName)}</AvatarFallback>
+                </Avatar>
+                <p className="min-w-0 flex-1 truncate text-sm font-medium">{stat.memberName}</p>
+                <div className="flex items-center gap-1.5 text-xs text-muted-foreground" title={t("members:statistics.completedTasks", "Erledigte Aufgaben")}>
+                  <Check className="h-3.5 w-3.5 text-emerald-600" />
+                  <span>{stat.completedTaskCount}</span>
+                </div>
+                <div className="flex items-center gap-1.5 text-xs text-muted-foreground" title={t("members:statistics.activities", "Aktivitäten")}>
+                  <Activity className="h-3.5 w-3.5 text-primary" />
+                  <span>{stat.activityCount}</span>
+                </div>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+        )}
 
 
         {/* Invite Card – hidden in demo mode */}

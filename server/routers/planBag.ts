@@ -1,11 +1,21 @@
+import { planTemplateImported } from "../activityTexts";
+import { requireActivityActor } from "../beta-integration.activities.access";
+import { createAdditionalActivityLog } from "../beta-integration.activities.audit";
 import { z } from "zod";
 import { protectedProcedure, publicProcedure, router } from "../_core/trpc";
-import { getDb } from "../db";
+import { createActivityLog, getDb, getHouseholdById } from "../db";
 import { planBagItems, planBagShares, planTemplates, planTemplateShoppingItems, planTemplateTaskItems } from "../../drizzle/schema";
 import type { PlanBagSnapshot } from "../../drizzle/schema";
 import { eq, and } from "drizzle-orm";
 import crypto from "crypto";
 import { normalizeShoppingItemDetails } from "../../shared/shoppingDetails";
+
+async function logPlanTemplateImport(params: { householdId: number; memberId: number; templateId: number; templateName: string; source: "bag" | "share"; bagItemId: number }) {
+  try {
+  const lang = ((await getHouseholdById(params.householdId))?.language ?? "de") as "de" | "en" | "es" | "fr" | "zh" | "tr" | "ar";
+  await createAdditionalActivityLog({ householdId: params.householdId, memberId: params.memberId, activityType: "project", action: "plan_template_imported", description: planTemplateImported(lang, params.templateName, params.source), relatedItemId: params.templateId, metadata: { ...params } });
+  } catch (error) { console.error("[Beta integration] Auxiliary audit metadata unavailable", error); }
+}
 
 // ─── Snapshot-Helfer ──────────────────────────────────────────────────────────
 
@@ -257,8 +267,10 @@ export const planBagRouter = router({
       const db = (await getDb())!;
       const [item] = await db.select().from(planBagItems)
         .where(eq(planBagItems.id, input.bagItemId));
-      if (!item) throw new Error("Plansack-Eintrag nicht gefunden");
+      if (!item || item.userId !== ctx.user.id) throw new Error("Plansack-Eintrag nicht gefunden");
       const templateId = await importSnapshot(item.snapshot as PlanBagSnapshot, input.householdId, input.memberId);
+      const snapshot = item.snapshot as PlanBagSnapshot;
+      await logPlanTemplateImport({ householdId: input.householdId, memberId: input.memberId, templateId, templateName: snapshot.name, source: "bag", bagItemId: input.bagItemId });
       return { ok: true, templateId };
     }),
 
@@ -301,7 +313,8 @@ export const planBagRouter = router({
 
   importFromShare: protectedProcedure
     .input(z.object({ token: z.string(), householdId: z.number(), memberId: z.number() }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      await requireActivityActor(ctx, input);
       const db = (await getDb())!;
       const [share] = await db.select().from(planBagShares).where(eq(planBagShares.token, input.token));
       if (!share) throw new Error("Link nicht gefunden");
@@ -309,6 +322,8 @@ export const planBagRouter = router({
       const [item] = await db.select().from(planBagItems).where(eq(planBagItems.id, share.bagItemId));
       if (!item) throw new Error("Vorlage nicht mehr verfügbar");
       const templateId = await importSnapshot(item.snapshot as PlanBagSnapshot, input.householdId, input.memberId);
+      const snapshot = item.snapshot as PlanBagSnapshot;
+      await logPlanTemplateImport({ householdId: input.householdId, memberId: input.memberId, templateId, templateName: snapshot.name, source: "share", bagItemId: item.id });
       return { ok: true, templateId };
     }),
 });

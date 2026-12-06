@@ -1,0 +1,236 @@
+{
+  "actions": {
+    "addPlanting": "Dikim ekle",
+    "archiveBed": "Yatağı arşivle",
+    "editBed": "Yatağı düzenle",
+    "newBed": "Yeni yatak",
+    "newPlant": "Bitki ekle",
+    "restoreBed": "Yatağı geri yükle",
+    "seedStarter": "Başlangıç bitkilerini ekle"
+  },
+  "beds": {
+    "description": "Toprak yatakları, yükseltilmiş yataklar, hügelkultur ve permakültür alanları.",
+    "noDimensions": "Ölçüler açık",
+    "plantings_one": "{{count}} dikim",
+    "plantings_other": "{{count}} dikim",
+    "title": "Yataklarım",
+    "plantings": "Dikimler"
+  },
+  "care": {
+    "add": "Görev",
+    "description": "Önümüzdeki 14 günün açık görevleri.",
+    "dialogTitle": "Bakım görevi oluştur",
+    "due": "Son tarih",
+    "empty": "Şu anda bakım görevi yok.",
+    "general": "Genel bahçe bakımı",
+    "taskTitle": "Görev",
+    "taskType": "Görev türü",
+    "title": "Yaklaşan bakım"
+  },
+  "careTypes": {
+    "fertilize": "Gübreleme",
+    "harvest": "Hasat",
+    "mulch": "Malçlama",
+    "observe": "Gözlem",
+    "plant": "Dikim",
+    "sow": "Ekim",
+    "water": "Sulama",
+    "weed": "Ayıklama"
+  },
+  "companion": {
+    "avoid": "Ayrı planlayın",
+    "beneficial": "Uygun kombinasyon",
+    "neutral": "Yerinde gözlemleyin",
+    "none": "Bu kombinasyon için henüz not yok.",
+    "title": "Eşlikçi dikim notları"
+  },
+  "dialogs": {
+    "bed": {
+      "description": "Yatağın konumunu ve yapısını tanımlayın.",
+      "editTitle": "Yatağı düzenle",
+      "title": "Yatak oluştur"
+    },
+    "plant": {
+      "title": "Bitki oluştur"
+    },
+    "planting": {
+      "description": "Bitkiyi ve bilgilerini seçin. Ekledikten sonra konumunu doğrudan yatak planında belirleyin.",
+      "title": "Dikim planla"
+    }
+  },
+  "empty": {
+    "description": "İlk yatağınızı oluşturun ve dikimleri adım adım planlayın.",
+    "title": "Bahçeniz büyüsün"
+  },
+  "encyclopedia": {
+    "addCompanion": "Eşlikçi dikim ekle",
+    "addDetails": "Daha iyi planlama için profil bilgilerini ekleyin.",
+    "addPhoto": "Fotoğraf ekle",
+    "allSun": "Tüm ışık ihtiyaçları",
+    "allTypes": "Tüm bitki türleri",
+    "averageDefaults": "ortalama standart değerler",
+    "botanicalFamily": "Botanik aile",
+    "categoryVaries": "Profil değerleri farklı olabileceği için alt kategorilerde tutulur.",
+    "chooseCompanion": "Bitki seç",
+    "companions": "Eşlikçi dikim",
+    "createTitle": "Bitki profili oluştur",
+    "days": "gün",
+    "description": "Bahçe planlamanız için bitki profillerini arayın ve yönetin.",
+    "editTitle": "Bitki profilini düzenle",
+    "editorDescription": "Bu bitkinin konum, olgunluk ve mevsim dönemlerini kaydedin.",
+    "emptyDescription": "Aramayı değiştirin veya kendi bitki profilinizi oluşturun.",
+    "emptyTitle": "Bitki bulunamadı",
+    "harvest": "Hasat",
+    "harvestMonths": "Hasat ayları",
+    "maturity": "Olgunluk",
+    "maturityEndDays": "Son hasada kadar gün",
+    "maturityStartDays": "İlk hasada kadar gün",
+    "minimumHeight": "Minimum yükseklik",
+    "newProfile": "Profil oluştur",
+    "newSubcategory": "Alt kategori oluştur",
+    "noCompanions": "Bu profil için henüz eşlikçi dikim notu yok.",
+    "noFamily": "Bitki ailesi belirtilmemiş",
+    "noParent": "Üst kategori yok",
+    "parentCategory": "Üst kategori",
+    "planting": "Dikim",
+    "plantingMonths": "Dikim ayları",
+    "preferredSun": "Işık ihtiyacı",
+    "profileDescription": "Konum ihtiyaçları, olgunluk ve eşlikçi dikim bilgileri bir bakışta.",
+    "profileText": "Profil açıklaması",
+    "search": "Bitki ara",
+    "soilRequirements": "Toprak ihtiyaçları",
+    "sowing": "Ekim",
+    "sowingMonths": "Ekim ayları",
+    "subcategories": "Alt kategoriler ({{count}})",
+    "title": "Bitki ansiklopedisi",
+    "waterNeeds": "Su ihtiyacı",
+    "minimumArea": "Minimum alan"
+  },
+  "filters": {
+    "active": "Aktif yataklar",
+    "allStatus": "Tüm durumlar",
+    "allSun": "Tüm ışık koşulları",
+    "allTypes": "Tüm yatak türleri",
+    "archived": "Arşivlenen yataklar",
+    "empty": "Filtrelerle eşleşen yatak yok.",
+    "location": "Konumu filtrele"
+  },
+  "form": {
+    "careNotes": "Bakım notları",
+    "choosePlant": "Bitki seç",
+    "displayName": "Görünen ad",
+    "fieldSection": "Tarla bölümü",
+    "firstHarvestDays": "İlk hasada kadar gün",
+    "footprint": "Alan ve konum",
+    "footprintHeight": "Derinlik (cm)",
+    "footprintKind": "Gösterim",
+    "footprintWidth": "Genişlik (cm)",
+    "harvestDate": "Beklenen hasat",
+    "harvestPreview": "Otomatik hesaplanır",
+    "harvestWindow": "Hasat dönemi",
+    "height": "Yükseklik (cm)",
+    "herbArea": "Ot alanı",
+    "lastHarvestDays": "Son hasada kadar gün",
+    "length": "Uzunluk (cm)",
+    "lengthSpacing": "Sıra üzeri aralık (cm)",
+    "location": "Konum",
+    "name": "Ad",
+    "notes": "Notlar",
+    "permaculture": "Permakültür notları",
+    "plannedDate": "Planlanan tarih",
+    "plant": "Bitki",
+    "plantType": "Bitki türü",
+    "plantedDate": "Dikim tarihi",
+    "positionX": "X konumu (cm)",
+    "positionY": "Y konumu (cm)",
+    "quantity": "Miktar",
+    "rowSpacing": "Sıra aralığı (cm)",
+    "singlePlant": "Tek bitki",
+    "soil": "Toprak ve yapı",
+    "spacing": "Dikim aralığı (cm)",
+    "status": "Durum",
+    "sun": "Güneşlenme",
+    "type": "Yatak türü",
+    "width": "Genişlik (cm)"
+  },
+  "permaculture": {
+    "description": "Çeşitliliği planlayın, alanınızı gözlemleyin ve önerileri deneyiminize göre uyarlayın.",
+    "notes": "Permakültür notlarınız",
+    "title": "Bilinçli permakültür"
+  },
+  "plan": {
+    "actualArea": "Alan",
+    "analysisMode": "Analiz modu",
+    "area": "Ot alanı",
+    "canvasTitle": "Görsel yatak planı",
+    "confirmDelete": "Dikimi sil",
+    "confirmDeleteDescription": "Bu dikim yataktan kalıcı olarak kaldırılacaktır.",
+    "confirmDeleteTitle": "Dikim silinsin mi?",
+    "confirmRevert": "Planlandı olarak işaretle",
+    "confirmRevertDescription": "Bitki yeniden planlandı olarak işaretlenir ve yatakta yeniden konumlandırılabilir.",
+    "confirmRevertTitle": "Dikim geri alınsın mı?",
+    "coordinates": "Koordinat",
+    "empty": "Henüz planlanmış bitki yok.",
+    "fixedPosition": "Dikilmiş bitkiler yatakta sabitlenir.",
+    "harvest": "Hasat",
+    "minimumArea": "Asgari alan",
+    "noDimensions": "Ölçekli planı kullanmak için yatağın uzunluk ve genişliğini girin.",
+    "positionAfterAdding": "Konumunu daha sonra doğrudan yatak planında belirleyebilirsiniz.",
+    "quantity_one": "{{count}} bitki",
+    "quantity_other": "{{count}} bitki",
+    "resizeHandle": "Alanı yeniden boyutlandır",
+    "resizeHint": "Alanı ayarlamak için köşeleri sürükleyin.",
+    "size": "Boyut",
+    "title": "Dikim planı",
+    "rotate45": "45° döndür"
+  },
+  "plantTypes": {
+    "flower": "Çiçek",
+    "fruit": "Meyve",
+    "green_manure": "Yeşil gübre",
+    "herb": "Ot",
+    "other": "Diğer",
+    "vegetable": "Sebze"
+  },
+  "season": {
+    "description": "Seçilen ay için ekim, dikim ve hasat.",
+    "empty": "Bu ay için mevsim notu yok.",
+    "title": "Mevsim takvimi"
+  },
+  "status": {
+    "harvested": "Hasat edildi",
+    "planned": "Planlandı",
+    "planted": "Dikildi",
+    "removed": "Kaldırıldı",
+    "sown": "Ekildi"
+  },
+  "subtitle": "Yatakları, dikimleri ve bakımı kolayca planlayın.",
+  "sun": {
+    "flexible": "Uyarlanabilir",
+    "full_sun": "Tam güneş",
+    "partial_sun": "Yarı güneş",
+    "shade": "Gölge"
+  },
+  "title": "Bahçe yatağı yönetimi",
+  "toasts": {
+    "bedCreated": "Yatak oluşturuldu.",
+    "bedUpdated": "Yatak güncellendi.",
+    "careAdded": "Bakım görevi oluşturuldu.",
+    "inputReset": "Giriş sıfırlandı",
+    "plantCreated": "Bitki oluşturuldu.",
+    "plantingAdded": "Dikim planlandı.",
+    "plantingDeleted": "Dikim silindi.",
+    "starterSeeded": "Başlangıç bitkileri hazır."
+  },
+  "types": {
+    "ground": "Toprak yatağı",
+    "hugelkultur": "Hügelkultur yatağı",
+    "permaculture": "Permakültür yatağı",
+    "raised": "Yükseltilmiş yatak"
+  },
+  "water": {
+    "high": "Yüksek su ihtiyacı",
+    "low": "Az su",
+    "medium": "Orta su ihtiyacı"
+  }
+}

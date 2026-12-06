@@ -26,7 +26,11 @@
     },
     "tutorial": "Tutorial",
     "plankiste": "Plan Chest",
-    "plansack": "Plan Bag"
+    "plansack": "Plan Bag",
+    "garden": "Garden beds",
+    "proWarehouse": "Professional warehouse",
+    "proWarehouseDashboard": "Warehouse dashboard",
+    "proWarehouseInventory": "Warehouse management"
   },
   "actions": {
     "save": "Save",
@@ -229,7 +233,8 @@
     "signInToContinue": "Sign in to continue",
     "accessRequiresAuth": "Access to this dashboard requires authentication. Continue to launch the login flow.",
     "signIn": "Sign in",
-    "signOut": "Sign out"
+    "signOut": "Sign out",
+    "profile": "Personal profile"
   },
   "notifications": {
     "title": "Notifications",
@@ -260,7 +265,8 @@
   "errors": {
     "generic": "Error: ",
     "saveFailed": "Error saving",
-    "notLoggedIn": "Please log in"
+    "notLoggedIn": "Please log in",
+    "notAuthenticated": "Please sign in and select your household."
   },
   "profile": {
     "title": "Edit Profile",
@@ -296,7 +302,11 @@
     "currentPasswordRequired": "Please enter your current password",
     "newPasswordRequired": "Please enter a new password",
     "passwordTooShort": "Password must be at least 8 characters long",
-    "passwordMismatch": "Passwords do not match"
+    "passwordMismatch": "Passwords do not match",
+    "betaSettings": "Beta settings",
+    "betaDescription": "Enable new warehouse, garden, and member statistics features only for yourself. Turning them off keeps your data.",
+    "betaUpdated": "Beta settings saved",
+    "betaUpdateError": "Could not save beta settings."
   },
   "cancel": "Cancel",
   "add": "Add",
@@ -475,5 +485,26 @@
   "close": "Close",
   "reset": "Reset",
   "home": "Home",
-  "login": "Sign in"
+  "login": "Sign in",
+  "beta": {
+    "accessRequired": "Enable beta settings in your personal profile to use this feature.",
+    "loading": "Loading beta settings …"
+  },
+  "activityDetails": {
+    "title": "Additional activity details",
+    "fields": {
+      "name": "Name",
+      "title": "Title",
+      "details": "Details",
+      "description": "Description",
+      "quantity": "Quantity",
+      "startDate": "Start date",
+      "endDate": "End date",
+      "status": "Status",
+      "notes": "Notes",
+      "borrowStartDate": "Borrow start date",
+      "borrowEndDate": "Borrow end date",
+      "borrowStatus": "Borrow status"
+    }
+  }
 }

@@ -1,13 +1,22 @@
+import { requireActivityActor } from "../beta-integration.activities.access";
+import { createAdditionalActivityLog } from "../beta-integration.activities.audit";
 import { z } from "zod";
 import { router, publicProcedure, protectedProcedure } from "../_core/trpc";
 import { TRPCError } from "@trpc/server";
-import { getDb, createActivityLog } from "../db";
+import { getDb, createActivityLog, legacyUserColumns } from "../db";
 import {
   memberLeft,
   adminTransferred,
   dissolveVoteCast,
   dissolveVoteRetracted,
   householdLanguageChanged,
+  householdOpened,
+  memberRenamed,
+  memberInviteGenerated,
+  memberRemoved,
+  householdCreated,
+  memberJoined,
+  memberAdded,
 } from "../activityTexts";
 import {
   households, householdMembers, users, shoppingCategories, householdDissolveVotes,
@@ -88,6 +97,7 @@ export const householdManagementRouter = router({
           message: 'Invalid token',
         });
       }
+      if (!ctx.user || ctx.user.id !== decoded.userId || ctx.isDemoUser) throw new TRPCError({ code: "UNAUTHORIZED" });
       const db = await getDb();
       if (!db) throw new Error("Database connection failed");
 
@@ -107,7 +117,7 @@ export const householdManagementRouter = router({
 
       // Get user info from database
       const [user] = await db
-        .select()
+        .select(legacyUserColumns)
         .from(users)
         .where(eq(users.id, decoded.userId))
         .limit(1);
@@ -133,8 +143,18 @@ export const householdManagementRouter = router({
         householdId: newHousehold.insertId,
         userId: decoded.userId,
         memberName: user.name,
+        photoUrl: user.profileImageUrl ?? null,
         passwordHash: null, // No separate member password in new system
         isActive: true,
+      });
+
+      await createAdditionalActivityLog({
+        householdId: newHousehold.insertId,
+        memberId: newMember.insertId,
+        activityType: "other",
+        action: "created",
+        description: householdCreated((input.language ?? "de") as "de" | "en" | "es" | "fr" | "zh" | "tr" | "ar", input.householdName),
+        metadata: { householdName: input.householdName, changeType: "household_created" },
       });
 
       // Create default inventory categories
@@ -197,12 +217,13 @@ export const householdManagementRouter = router({
         });
       }
 
+      if (!ctx.user || ctx.user.id !== decoded.userId || ctx.isDemoUser) throw new TRPCError({ code: "UNAUTHORIZED" });
       const db = await getDb();
       if (!db) throw new Error("Database connection failed");
 
       // Get user info from database
       const [user] = await db
-        .select()
+        .select(legacyUserColumns)
         .from(users)
         .where(eq(users.id, decoded.userId))
         .limit(1);
@@ -252,8 +273,19 @@ export const householdManagementRouter = router({
         householdId: household.id,
         userId: decoded.userId,
         memberName: user.name,
+        photoUrl: user.profileImageUrl ?? null,
         passwordHash: null, // No separate member password in new system
         isActive: true,
+      });
+
+      const language = (household.language || "de") as "de" | "en" | "es" | "fr" | "zh" | "tr" | "ar";
+      await createAdditionalActivityLog({
+        householdId: household.id,
+        memberId: newMember.insertId,
+        activityType: "member",
+        action: "joined",
+        description: memberJoined(language, user.name),
+        metadata: { memberId: newMember.insertId, memberName: user.name, changeType: "member_joined" },
       });
 
       return {
@@ -327,7 +359,8 @@ export const householdManagementRouter = router({
         memberPassword: z.string(),
       })
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      if (!ctx.user || ctx.user.id !== input.userId) throw new TRPCError({ code: "UNAUTHORIZED" });
       const db = await getDb();
       if (!db) throw new Error("Database connection failed");
 
@@ -366,6 +399,17 @@ export const householdManagementRouter = router({
         .from(households)
         .where(eq(households.id, input.householdId))
         .limit(1);
+
+      if (household) {
+        await createAdditionalActivityLog({
+          householdId: household.id,
+          memberId: member.id,
+          activityType: "member",
+          action: "householdOpened",
+          description: householdOpened((household.language || "de") as "de" | "en" | "es" | "fr" | "zh" | "tr" | "ar", household.name, member.memberName),
+          metadata: { householdId: household.id, householdName: household.name, openedVia: "password" },
+        });
+      }
 
       return {
         success: true,
@@ -411,6 +455,7 @@ export const householdManagementRouter = router({
         });
       }
 
+      if (!ctx.user || ctx.user.id !== decoded.userId || ctx.isDemoUser) throw new TRPCError({ code: "UNAUTHORIZED" });
       const db = await getDb();
       if (!db) throw new Error("Database connection failed");
 
@@ -447,6 +492,15 @@ export const householdManagementRouter = router({
           message: 'Household not found',
         });
       }
+
+      await createAdditionalActivityLog({
+        householdId: household.id,
+        memberId: member.id,
+        activityType: "member",
+        action: "householdOpened",
+        description: householdOpened((household.language || "de") as "de" | "en" | "es" | "fr" | "zh" | "tr" | "ar", household.name, member.memberName),
+        metadata: { householdId: household.id, householdName: household.name, openedVia: "switch" },
+      });
 
       return {
         success: true,
@@ -768,7 +822,7 @@ export const householdManagementRouter = router({
         .limit(1);
 
       let newAdminName: string | null = null;
-      const lang = (household?.language || "de") as "de" | "en" | "es" | "fr";
+      const lang = (household?.language || "de") as "de" | "en" | "es" | "fr" | "zh" | "tr" | "ar";
 
       if (household && household.createdBy === ctx.user.id) {
         // Find the oldest active member who is NOT the leaving user
@@ -1090,6 +1144,7 @@ export const householdManagementRouter = router({
   generateMemberInviteLink: protectedProcedure
     .input(z.object({ householdId: z.number(), memberId: z.number() }))
     .mutation(async ({ input, ctx }) => {
+      const verifiedActor = await requireActivityActor(ctx, { householdId: input.householdId });
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
 
@@ -1141,6 +1196,12 @@ export const householdManagementRouter = router({
         : "";
       const inviteLink = `${origin}/register?invite=${inviteToken}`;
 
+      const [callerMember] = await db.select().from(householdMembers).where(and(eq(householdMembers.householdId, input.householdId), eq(householdMembers.userId, ctx.user.id), eq(householdMembers.isActive, true))).limit(1);
+      if (callerMember) {
+        const language = (hh?.language || "de") as "de" | "en" | "es" | "fr" | "zh" | "tr" | "ar";
+        await createAdditionalActivityLog({ householdId: input.householdId, memberId: callerMember.id, activityType: "member", action: "inviteGenerated", description: memberInviteGenerated(language, targetMember.memberName), metadata: { memberId: input.memberId, memberName: targetMember.memberName } });
+      }
+
       return { inviteLink, memberName: targetMember.memberName };
     }),
 
@@ -1151,6 +1212,7 @@ export const householdManagementRouter = router({
   kickMember: protectedProcedure
     .input(z.object({ householdId: z.number(), memberId: z.number() }))
     .mutation(async ({ input, ctx }) => {
+      const verifiedActor = await requireActivityActor(ctx, { householdId: input.householdId });
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
 
@@ -1193,7 +1255,17 @@ export const householdManagementRouter = router({
         throw new TRPCError({ code: "BAD_REQUEST", message: "Cannot kick a registered user – use leaveHousehold instead" });
       }
 
+      const [household] = await db.select().from(households).where(eq(households.id, input.householdId)).limit(1);
+      const [callerMember] = (ctx.isDemoUser && ctx.demoMemberId)
+        ? await db.select().from(householdMembers).where(and(eq(householdMembers.householdId, input.householdId), eq(householdMembers.id, ctx.demoMemberId), eq(householdMembers.isActive, true))).limit(1)
+        : await db.select().from(householdMembers).where(and(eq(householdMembers.householdId, input.householdId), eq(householdMembers.userId, ctx.user.id), eq(householdMembers.isActive, true))).limit(1);
+
       await deleteMemberCascade(db, input.memberId);
+
+      if (callerMember) {
+        const language = (household?.language || "de") as "de" | "en" | "es" | "fr" | "zh" | "tr" | "ar";
+        await createAdditionalActivityLog({ householdId: input.householdId, memberId: callerMember.id, activityType: "member", action: "memberRemoved", description: memberRemoved(language, targetMember.memberName), metadata: { memberId: input.memberId, memberName: targetMember.memberName } });
+      }
 
       return { success: true, memberName: targetMember.memberName };
     }),
@@ -1216,6 +1288,7 @@ export const householdManagementRouter = router({
       })
     )
     .mutation(async ({ input, ctx }) => {
+      const verifiedActor = await requireActivityActor(ctx, { householdId: input.householdId });
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
 
@@ -1280,6 +1353,17 @@ export const householdManagementRouter = router({
         .set({ memberName: input.newName })
         .where(eq(householdMembers.id, input.memberId));
 
+      const [household] = await db.select().from(households).where(eq(households.id, input.householdId)).limit(1);
+      const language = (household?.language || "de") as "de" | "en" | "es" | "fr" | "zh" | "tr" | "ar";
+      await createAdditionalActivityLog({
+        householdId: input.householdId,
+        memberId: verifiedActor.id,
+        activityType: "member",
+        action: "memberRenamed",
+        description: memberRenamed(language, targetMember.memberName, input.newName),
+        metadata: { memberId: input.memberId, previousName: targetMember.memberName, nextName: input.newName },
+      });
+
       return { success: true, memberId: input.memberId, newName: input.newName };
     }),
 
@@ -1295,6 +1379,7 @@ export const householdManagementRouter = router({
       })
     )
     .mutation(async ({ input, ctx }) => {
+      const verifiedActor = await requireActivityActor(ctx, { householdId: input.householdId });
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
 
@@ -1318,6 +1403,25 @@ export const householdManagementRouter = router({
         })
         .$returningId();
 
+      try {
+      const [household] = await db.select().from(households).where(eq(households.id, input.householdId)).limit(1);
+      const [callerMember] = (ctx.isDemoUser && ctx.demoMemberId)
+        ? await db.select().from(householdMembers).where(and(eq(householdMembers.householdId, input.householdId), eq(householdMembers.id, ctx.demoMemberId), eq(householdMembers.isActive, true))).limit(1)
+        : await db.select().from(householdMembers).where(and(eq(householdMembers.householdId, input.householdId), eq(householdMembers.userId, ctx.user.id), eq(householdMembers.isActive, true))).limit(1);
+
+      if (callerMember) {
+        const language = (household?.language || "de") as "de" | "en" | "es" | "fr" | "zh" | "tr" | "ar";
+        await createAdditionalActivityLog({
+          householdId: input.householdId,
+          memberId: callerMember.id,
+          activityType: "member",
+          action: "memberAdded",
+          description: memberAdded(language, input.memberName.trim()),
+          metadata: { memberId: newMember.id, memberName: input.memberName.trim(), changeType: "placeholder_member_added" },
+        });
+      }
+
+      } catch (error) { console.error("[Beta integration] Auxiliary placeholder metadata unavailable", error); }
       return { success: true, memberId: newMember.id, memberName: input.memberName.trim() };
     }),
 });

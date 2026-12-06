@@ -26,7 +26,11 @@
     },
     "tutorial": "Tutoriel",
     "plankiste": "Boîte à plans",
-    "plansack": "Sac à plans"
+    "plansack": "Sac à plans",
+    "garden": "Potager",
+    "proWarehouse": "Entrepôt professionnel",
+    "proWarehouseDashboard": "Tableau de bord de l’entrepôt",
+    "proWarehouseInventory": "Gestion de l’entrepôt"
   },
   "actions": {
     "save": "Enregistrer",
@@ -233,7 +237,8 @@
     "signInToContinue": "Connectez-vous pour continuer",
     "accessRequiresAuth": "L'accès à ce tableau de bord nécessite une authentification. Continuez pour lancer le processus de connexion.",
     "signIn": "Se connecter",
-    "signOut": "Se déconnecter"
+    "signOut": "Se déconnecter",
+    "profile": "Profil personnel"
   },
   "notifications": {
     "title": "Notifications",
@@ -264,7 +269,8 @@
   "errors": {
     "generic": "Erreur : ",
     "saveFailed": "Échec de l'enregistrement",
-    "notLoggedIn": "Veuillez vous connecter"
+    "notLoggedIn": "Veuillez vous connecter",
+    "notAuthenticated": "Connecte-toi et sélectionne ton foyer."
   },
   "profile": {
     "title": "Modifier le profil",
@@ -300,7 +306,11 @@
     "currentPasswordRequired": "Veuillez entrer votre mot de passe actuel",
     "newPasswordRequired": "Veuillez entrer un nouveau mot de passe",
     "passwordTooShort": "Le mot de passe doit contenir au moins 8 caractères",
-    "passwordMismatch": "Les mots de passe ne correspondent pas"
+    "passwordMismatch": "Les mots de passe ne correspondent pas",
+    "betaSettings": "Paramètres bêta",
+    "betaDescription": "Active les nouvelles fonctions de stock, de jardin et de statistiques des membres uniquement pour toi. Tes données sont conservées lorsque tu les désactives.",
+    "betaUpdated": "Paramètres bêta enregistrés",
+    "betaUpdateError": "Impossible d’enregistrer les paramètres bêta."
   },
   "cancel": "Annuler",
   "add": "Ajouter",
@@ -479,5 +489,26 @@
   "close": "Fermer",
   "reset": "Réinitialiser",
   "home": "Accueil",
-  "login": "Se connecter"
+  "login": "Se connecter",
+  "beta": {
+    "accessRequired": "Active les paramètres bêta dans ton profil personnel pour utiliser cette fonction.",
+    "loading": "Chargement des paramètres bêta…"
+  },
+  "activityDetails": {
+    "title": "Détails supplémentaires de l’activité",
+    "fields": {
+      "name": "Nom",
+      "title": "Titre",
+      "details": "Détails",
+      "description": "Description",
+      "quantity": "Quantité",
+      "startDate": "Date de début",
+      "endDate": "Date de fin",
+      "status": "Statut",
+      "notes": "Notes",
+      "borrowStartDate": "Début du prêt",
+      "borrowEndDate": "Fin du prêt",
+      "borrowStatus": "Statut du prêt"
+    }
+  }
 }

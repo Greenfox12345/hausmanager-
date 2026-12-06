@@ -26,7 +26,11 @@
     },
     "tutorial": "الدليل التعليمي",
     "plankiste": "صندوق الخطط",
-    "plansack": "حقيبة الخطط"
+    "plansack": "حقيبة الخطط",
+    "garden": "إدارة الأحواض",
+    "proWarehouse": "المستودع الاحترافي",
+    "proWarehouseDashboard": "لوحة المستودع",
+    "proWarehouseInventory": "إدارة المستودع"
   },
   "actions": {
     "save": "حفظ",
@@ -233,7 +237,8 @@
     "signInToContinue": "تسجيل الدخول للمتابعة",
     "accessRequiresAuth": "الوصول إلى هذه اللوحة يتطلب المصادقة. المتابعة لبدء عملية تسجيل الدخول.",
     "signIn": "تسجيل الدخول",
-    "signOut": "تسجيل الخروج"
+    "signOut": "تسجيل الخروج",
+    "profile": "الملف الشخصي"
   },
   "notifications": {
     "title": "الإشعارات",
@@ -264,7 +269,8 @@
   "errors": {
     "generic": "خطأ: ",
     "saveFailed": "فشل الحفظ",
-    "notLoggedIn": "يرجى تسجيل الدخول"
+    "notLoggedIn": "يرجى تسجيل الدخول",
+    "notAuthenticated": "يرجى تسجيل الدخول واختيار أسرتك."
   },
   "profile": {
     "title": "تعديل الملف الشخصي",
@@ -300,7 +306,11 @@
     "currentPasswordRequired": "يرجى إدخال كلمة المرور الحالية",
     "newPasswordRequired": "يرجى إدخال كلمة مرور جديدة",
     "passwordTooShort": "يجب أن تكون كلمة المرور 8 أحرف على الأقل",
-    "passwordMismatch": "كلمات المرور غير متطابقة"
+    "passwordMismatch": "كلمات المرور غير متطابقة",
+    "betaSettings": "إعدادات بيتا",
+    "betaDescription": "فعّل ميزات المخزون والحديقة وإحصاءات الأعضاء الجديدة لنفسك فقط. تبقى بياناتك محفوظة عند إيقافها.",
+    "betaUpdated": "تم حفظ إعدادات بيتا",
+    "betaUpdateError": "تعذّر حفظ إعدادات بيتا."
   },
   "cancel": "إلغاء",
   "add": "إضافة",
@@ -479,5 +489,26 @@
   "close": "إغلاق",
   "reset": "إعادة تعيين",
   "home": "الرئيسية",
-  "login": "تسجيل الدخول"
+  "login": "تسجيل الدخول",
+  "beta": {
+    "accessRequired": "فعّل إعدادات بيتا في ملفك الشخصي لاستخدام هذه الميزة.",
+    "loading": "جارٍ تحميل إعدادات بيتا…"
+  },
+  "activityDetails": {
+    "title": "تفاصيل إضافية للنشاط",
+    "fields": {
+      "name": "الاسم",
+      "title": "العنوان",
+      "details": "التفاصيل",
+      "description": "الوصف",
+      "quantity": "الكمية",
+      "startDate": "تاريخ البدء",
+      "endDate": "تاريخ الانتهاء",
+      "status": "الحالة",
+      "notes": "ملاحظات",
+      "borrowStartDate": "تاريخ بدء الاستعارة",
+      "borrowEndDate": "تاريخ انتهاء الاستعارة",
+      "borrowStatus": "حالة الاستعارة"
+    }
+  }
 }

@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { router, publicProcedure, protectedProcedure } from "../_core/trpc";
-import { getDb } from "../db";
+import { getDb, legacyUserColumns } from "../db";
 import { users, demoSessions, householdMembers, households } from "../../drizzle/schema";
-import { eq, and, isNull } from "drizzle-orm";
+import { eq, and, isNull, sql } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 
@@ -32,7 +32,7 @@ export const userAuthRouter = router({
 
       // Check if user already exists
       const existingUser = await db
-        .select()
+        .select(legacyUserColumns)
         .from(users)
         .where(eq(users.email, input.email))
         .limit(1);
@@ -45,12 +45,10 @@ export const userAuthRouter = router({
       const passwordHash = await bcrypt.hash(input.password, 10);
 
       // Create user
-      const [newUser] = await db.insert(users).values({
-        email: input.email,
-        passwordHash,
-        name: input.name,
-        loginMethod: "email",
-      });
+      // Explicit existing columns: Drizzle's implicit defaults would include
+      // the additive betaEnabled column before the migration is applied.
+      const [newUser] = await db.execute(sql`INSERT INTO users (email, passwordHash, name, loginMethod)
+        VALUES (${input.email}, ${passwordHash}, ${input.name}, ${"email"})`);
       const userId = Number(newUser.insertId);
 
       // Claim demo session if demoToken provided
@@ -241,7 +239,7 @@ export const userAuthRouter = router({
 
       // Find user by email
       const [user] = await db
-        .select()
+        .select(legacyUserColumns)
         .from(users)
         .where(eq(users.email, input.email))
         .limit(1);
@@ -295,6 +293,7 @@ export const userAuthRouter = router({
     .input(
       z.object({
         token: z.string().optional(),
+        authGeneration: z.number().int().nonnegative().optional(),
       }).optional()
     )
     .query(async ({ input, ctx }) => {
@@ -316,7 +315,7 @@ export const userAuthRouter = router({
         if (!db) throw new Error("Database connection failed");
 
         const [user] = await db
-          .select()
+          .select(legacyUserColumns)
           .from(users)
           .where(eq(users.id, decoded.userId))
           .limit(1);
@@ -331,6 +330,7 @@ export const userAuthRouter = router({
           name: user.name,
           role: user.role,
           profileImageUrl: user.profileImageUrl,
+          authGeneration: input?.authGeneration,
         };
       } catch (error) {
         return null; // Invalid or expired token

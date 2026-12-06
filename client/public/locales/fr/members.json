@@ -114,5 +114,11 @@
     "renameTitle": "Nom du foyer",
     "renameSuccess": "Le nom du foyer a été modifié"
   },
-  "admin": "Admin"
+  "admin": "Admin",
+  "statistics": {
+    "activities": "Activités",
+    "completedTasks": "Tâches terminées",
+    "description": "Tâches terminées et activité récente du foyer",
+    "title": "Activité des membres"
+  }
 }

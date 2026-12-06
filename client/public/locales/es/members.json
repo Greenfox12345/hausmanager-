@@ -148,5 +148,11 @@
     "changeAvatar": "Cambiar foto de perfil"
   },
   "allMembers": "Todos los miembros",
-  "selectMember": "Seleccionar miembro"
+  "selectMember": "Seleccionar miembro",
+  "statistics": {
+    "activities": "Actividades",
+    "completedTasks": "Tareas completadas",
+    "description": "Tareas completadas y actividad reciente del hogar",
+    "title": "Actividad de miembros"
+  }
 }

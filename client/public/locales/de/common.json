@@ -26,7 +26,11 @@
     "calendar_label": "Termine",
     "tutorial": "Tutorial",
     "plankiste": "Plankiste",
-    "plansack": "Plansack"
+    "plansack": "Plansack",
+    "garden": "Beetverwaltung",
+    "proWarehouse": "Profi-Lager",
+    "proWarehouseDashboard": "Lager-Dashboard",
+    "proWarehouseInventory": "Lagerverwaltung"
   },
   "actions": {
     "save": "Speichern",
@@ -229,7 +233,8 @@
     "signInToContinue": "Sign in to continue",
     "accessRequiresAuth": "Access to this dashboard requires authentication. Continue to launch the login flow.",
     "signIn": "Sign in",
-    "signOut": "Sign out"
+    "signOut": "Sign out",
+    "profile": "Persönliches Profil"
   },
   "notifications": {
     "title": "Benachrichtigungen",
@@ -260,7 +265,8 @@
   "errors": {
     "generic": "Fehler: ",
     "saveFailed": "Fehler beim Speichern",
-    "notLoggedIn": "Bitte anmelden"
+    "notLoggedIn": "Bitte anmelden",
+    "notAuthenticated": "Bitte melde dich an und wähle deinen Haushalt aus."
   },
   "profile": {
     "title": "Profil bearbeiten",
@@ -296,7 +302,11 @@
     "currentPasswordRequired": "Bitte geben Sie Ihr aktuelles Passwort ein",
     "newPasswordRequired": "Bitte geben Sie ein neues Passwort ein",
     "passwordTooShort": "Passwort muss mindestens 8 Zeichen lang sein",
-    "passwordMismatch": "Passwörter stimmen nicht überein"
+    "passwordMismatch": "Passwörter stimmen nicht überein",
+    "betaSettings": "Beta-Einstellungen",
+    "betaDescription": "Neue Lager-, Garten- und Mitgliederstatistikfunktionen nur für dich aktivieren. Beim Ausschalten bleiben deine Daten erhalten.",
+    "betaUpdated": "Beta-Einstellungen gespeichert",
+    "betaUpdateError": "Beta-Einstellungen konnten nicht gespeichert werden."
   },
   "cancel": "Abbrechen",
   "add": "Hinzufügen",
@@ -475,5 +485,26 @@
   "close": "Schließen",
   "reset": "Zurücksetzen",
   "home": "Startseite",
-  "login": "Anmelden"
+  "login": "Anmelden",
+  "beta": {
+    "accessRequired": "Aktiviere die Beta-Einstellungen in deinem persönlichen Profil, um diese Funktion zu nutzen.",
+    "loading": "Beta-Einstellungen werden geladen …"
+  },
+  "activityDetails": {
+    "title": "Zusätzliche Aktivitätsdetails",
+    "fields": {
+      "name": "Name",
+      "title": "Titel",
+      "details": "Details",
+      "description": "Beschreibung",
+      "quantity": "Menge",
+      "startDate": "Startdatum",
+      "endDate": "Enddatum",
+      "status": "Status",
+      "notes": "Notizen",
+      "borrowStartDate": "Ausleihbeginn",
+      "borrowEndDate": "Ausleihende",
+      "borrowStatus": "Ausleihstatus"
+    }
+  }
 }

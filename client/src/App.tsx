@@ -31,8 +31,10 @@ import HouseholdSettings from "@/pages/HouseholdSettings";
 import Balance from "@/pages/Balance";
 import { TutorialProvider } from "./contexts/TutorialContext";
 import { DemoTutorial } from "./components/DemoTutorial";
+import Garden from "./pages/Garden";
+import { BetaRouteGuard } from "./components/BetaRouteGuard";
 
-function Router() {
+export function Router() {
   return (
     <Switch>
       <Route path="/" component={Home} />
@@ -49,6 +51,7 @@ function Router() {
       <Route path="/members" component={Members} />
       <Route path="/inventory" component={Inventory} />
       <Route path="/inventory/:id" component={InventoryDetail} />
+      <Route path="/garden"><BetaRouteGuard><Garden /></BetaRouteGuard></Route>
       <Route path="/borrows" component={Borrows} />
       <Route path="/plankiste" component={Plankiste} />
       <Route path="/plansack" component={Plansack} />

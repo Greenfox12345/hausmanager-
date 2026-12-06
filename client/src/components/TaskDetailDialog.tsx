@@ -1260,8 +1260,11 @@ export function TaskDetailDialog({ task, open, onOpenChange, members, onTaskUpda
         
         console.log('🔍 Sending rotation schedule to server:', JSON.stringify(schedulePayload, null, 2));
         
+        if (!household?.householdId || !member?.memberId) throw new Error(t("common:errors.notAuthenticated"));
         await setRotationScheduleMutation.mutateAsync({
           taskId: task.id,
+          householdId: household.householdId,
+          memberId: member.memberId,
           schedule: schedulePayload,
         });
         
@@ -2087,9 +2090,12 @@ export function TaskDetailDialog({ task, open, onOpenChange, members, onTaskUpda
                                                 } else {
                                                   // Fallback for irregular occurrences without calculable date
                                                   try {
+                                                    if (!household?.householdId || !member?.memberId) return;
                                                     await skipRotationOccurrenceMutation.mutateAsync({
                                                       taskId: task.id,
                                                       occurrenceNumber: occ.occurrenceNumber,
+                                                      householdId: household.householdId,
+                                                      memberId: member.memberId,
                                                     });
                                                     handleRotationScheduleChange(
                                                       rotationSchedule.map(o =>
@@ -2319,10 +2325,13 @@ export function TaskDetailDialog({ task, open, onOpenChange, members, onTaskUpda
                                 }
                               } else {
                                 // Fallback: use skipRotationOccurrence for irregular/special occurrences
+                                if (!household?.householdId || !member?.memberId) return;
                                 await skipRotationOccurrenceMutation.mutateAsync({
                                   taskId: task.id,
                                   occurrenceNumber,
-                                } as any);
+                                  householdId: household.householdId,
+                                  memberId: member.memberId,
+                                });
                               }
                             }}
                           />

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { activityHistory, households, inventoryItems, shoppingItems, planTemplateShoppingItems, planInstanceShoppingItems } from "../drizzle/schema";
+import { Column, Param, SQL, StringChunk } from "drizzle-orm";
+import { activityHistory, householdMembers, households, inventoryItems, shoppingItems, planTemplateShoppingItems, planInstanceShoppingItems } from "../drizzle/schema";
 import { mergeShoppingDetails, normalizeShoppingItemDetails } from "../shared/shoppingDetails";
 import { createShoppingInventoryDraft, selectShoppingInventoryDrafts, updateShoppingInventoryDetails } from "../shared/shoppingInventoryDrafts";
 import { createShoppingItem, getLinkedShoppingItems, getShoppingItems, updateShoppingItem } from "./db";
@@ -13,6 +14,36 @@ vi.mock("drizzle-orm/mysql2", () => ({ drizzle: guard.drizzle }));
 const longDetails = "Material: Holz, Farbe: grün, Maß: VARBrettBreite\n".repeat(2000);
 const source = { id: 21, householdId: 3, name: "Bretter", categoryId: 2, details: "  Fichte\nUnbehandelt  ", notes: "Breite: VARBrettBreite", photoUrls: null, quantity: null, unitId: null, taskId: 8 };
 type Row = Record<string, any>;
+const user: NonNullable<TrpcContext["user"]> = {
+  id: 9, openId: "local-shopping-fixture", name: "Ada", email: "ada@example.invalid",
+  passwordHash: null, profileImageUrl: null, loginMethod: "email", role: "user", betaEnabled: false,
+  createdAt: new Date("2026-11-23T12:00:00Z"), updatedAt: new Date("2026-11-23T12:00:00Z"), lastSignedIn: new Date("2026-11-23T12:00:00Z"),
+};
+const ownMember = { id: 4, userId: user.id, householdId: 3, isActive: true, memberName: "Ada" };
+const household = { id: 3, name: "Lokaler Fixturehaushalt", language: "de", createdBy: user.id };
+
+/** Reale Drizzle-WHEREs auswerten; unbekannte Bedingungen niemals freigeben. */
+function matchesWhere(table: unknown, row: Row, condition: SQL | undefined): boolean {
+  if (!condition) return true;
+  const chunks = condition.queryChunks.filter(chunk => !(chunk instanceof StringChunk && chunk.value.join("") === ""));
+  const text = (chunk: unknown) => chunk instanceof StringChunk ? chunk.value.join("").trim() : undefined;
+  if (chunks.length === 3 && text(chunks[0]) === "(" && chunks[1] instanceof SQL && text(chunks[2]) === ")") {
+    return matchesWhere(table, row, chunks[1]);
+  }
+  if (chunks.some(chunk => text(chunk) === "and")) {
+    if (chunks.some(chunk => !(chunk instanceof SQL) && text(chunk) !== "and")) throw new Error("Unerwartete AND-Bedingung im lokalen MockDb");
+    return chunks.filter((chunk): chunk is SQL => chunk instanceof SQL).every(chunk => matchesWhere(table, row, chunk));
+  }
+  if (chunks.length === 3 && chunks[0] instanceof Column) {
+    const key = Object.keys(table as Row).find(key => (table as Row)[key] === chunks[0]);
+    if (!key) throw new Error("WHERE-Spalte gehört nicht zur lokalen Fixture-Tabelle");
+    if (text(chunks[1]) === "=" && chunks[2] instanceof Param) return row[key] === chunks[2].value;
+    if (text(chunks[1]) === "in" && Array.isArray(chunks[2]) && chunks[2].every(value => value instanceof Param)) {
+      return chunks[2].some(value => row[key] === value.value);
+    }
+  }
+  throw new Error("Nicht unterstützte WHERE-Bedingung im lokalen MockDb");
+}
 
 /** Ein einziger Einkaufsartikel je Test; Query-Endpunkte bleiben vollständig lokal. */
 class MockDb {
@@ -22,9 +53,12 @@ class MockDb {
   constructor(rows: Row[] = [{ ...source }]) { this.shoppingRows = rows; }
   select() {
     return { from: (table: unknown) => {
-      const rows = table === shoppingItems ? this.shoppingRows : table === households ? [{ id: 3, language: "de" }] : null;
+      const rows = table === shoppingItems ? this.shoppingRows : table === households ? [household] : table === householdMembers ? [ownMember] : null;
       if (!rows) throw new Error("Unerwartete Tabelle im lokalen SELECT");
-      return { where: () => ({ orderBy: async () => rows, limit: async (count: number) => rows.slice(0, count), then: (resolve: (value: Row[]) => unknown) => Promise.resolve(rows).then(resolve) }) };
+      return { where: (condition: SQL) => {
+        const selected = rows.filter(row => matchesWhere(table, row, condition));
+        return { orderBy: async () => selected, limit: async (count: number) => selected.slice(0, count), then: (resolve: (value: Row[]) => unknown) => Promise.resolve(selected).then(resolve) };
+      } };
     } };
   }
   insert(table: unknown) {
@@ -37,17 +71,18 @@ class MockDb {
   }
   update(table: unknown) {
     if (table !== shoppingItems) throw new Error("Unerwartete Tabelle im lokalen UPDATE");
-    return { set: (patch: Row) => ({ where: async () => {
+    return { set: (patch: Row) => ({ where: async (condition: SQL) => {
+      if (!this.shoppingRows.some(row => matchesWhere(table, row, condition))) throw new Error("Einkaufsfixture nicht gefunden");
       this.updates.push({ ...patch });
-      this.shoppingRows = this.shoppingRows.map((row) => ({ ...row, ...Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined)) }));
+      this.shoppingRows = this.shoppingRows.map((row) => matchesWhere(table, row, condition) ? { ...row, ...Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined)) } : row);
     } }) };
   }
   delete(table: unknown) {
     if (table !== shoppingItems) throw new Error("Unerwartete Tabelle im lokalen DELETE");
-    return { where: async () => { this.shoppingRows = []; } };
+    return { where: async (condition: SQL) => { this.shoppingRows = this.shoppingRows.filter(row => !matchesWhere(table, row, condition)); } };
   }
 }
-const caller = () => shoppingRouter.createCaller({ user: null, req: {}, res: {} } as TrpcContext);
+const caller = () => shoppingRouter.createCaller({ user, req: {}, res: {} } as TrpcContext);
 const local = <T>(db: MockDb, operation: () => Promise<T>) => runWithTransactionConnection(db as unknown as DatabaseConnection, operation, []);
 beforeEach(() => { vi.clearAllMocks(); });
 

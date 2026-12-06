@@ -78,7 +78,8 @@
     "detailsPlaceholder": "Détails de l'article (facultatifs)",
     "notes": "Détails de l'article (facultatifs)",
     "category": "Catégorie",
-    "title": "Articles à acheter"
+    "title": "Articles à acheter",
+    "noCategory": "Aucune catégorie"
   },
   "taskItems": {
     "frequency": {

@@ -1,0 +1,236 @@
+{
+  "actions": {
+    "addPlanting": "Ajouter une plantation",
+    "archiveBed": "Archiver la planche",
+    "editBed": "Modifier la planche",
+    "newBed": "Nouvelle planche",
+    "newPlant": "Créer une plante",
+    "restoreBed": "Restaurer la planche",
+    "seedStarter": "Ajouter les plantes de départ"
+  },
+  "beds": {
+    "description": "Planches au sol, surélevées, en hugelkultur et en permaculture.",
+    "noDimensions": "Dimensions à définir",
+    "plantings_one": "{{count}} plantation",
+    "plantings_other": "{{count}} plantations",
+    "title": "Mes planches",
+    "plantings": "Plantations"
+  },
+  "care": {
+    "add": "Tâche",
+    "description": "Tâches ouvertes pour les 14 prochains jours.",
+    "dialogTitle": "Créer une tâche de soin",
+    "due": "Échéance",
+    "empty": "Aucune tâche de soin actuellement.",
+    "general": "Entretien général",
+    "taskTitle": "Tâche",
+    "taskType": "Type de tâche",
+    "title": "Prochains soins"
+  },
+  "careTypes": {
+    "fertilize": "Fertiliser",
+    "harvest": "Récolter",
+    "mulch": "Pailler",
+    "observe": "Observer",
+    "plant": "Planter",
+    "sow": "Semer",
+    "water": "Arroser",
+    "weed": "Désherber"
+  },
+  "companion": {
+    "avoid": "Planifier séparément",
+    "beneficial": "Association favorable",
+    "neutral": "Observer localement",
+    "none": "Aucune note pour cette combinaison.",
+    "title": "Notes de cultures associées"
+  },
+  "dialogs": {
+    "bed": {
+      "description": "Décrivez l'emplacement et la structure de votre planche.",
+      "editTitle": "Modifier la planche",
+      "title": "Créer une planche"
+    },
+    "plant": {
+      "title": "Créer une plante"
+    },
+    "planting": {
+      "description": "Choisissez la plante et ses informations. Après l'ajout, placez-la directement dans le plan de la planche.",
+      "title": "Planifier une plantation"
+    }
+  },
+  "empty": {
+    "description": "Créez votre première planche et planifiez les plantations pas à pas.",
+    "title": "Faites grandir votre jardin"
+  },
+  "encyclopedia": {
+    "addCompanion": "Ajouter une association",
+    "addDetails": "Ajoutez des informations au profil pour mieux planifier.",
+    "addPhoto": "Ajouter une photo",
+    "allSun": "Tous les besoins en lumière",
+    "allTypes": "Tous les types de plantes",
+    "averageDefaults": "valeurs moyennes",
+    "botanicalFamily": "Famille botanique",
+    "categoryVaries": "Les valeurs du profil sont renseignées dans les sous-catégories car elles peuvent varier.",
+    "chooseCompanion": "Choisir une plante",
+    "companions": "Cultures associées",
+    "createTitle": "Créer un profil de plante",
+    "days": "jours",
+    "description": "Recherchez et entretenez des profils de plantes pour votre jardin.",
+    "editTitle": "Modifier le profil de plante",
+    "editorDescription": "Indiquez le site, la maturité et les périodes saisonnières de cette plante.",
+    "emptyDescription": "Modifiez la recherche ou créez votre propre profil de plante.",
+    "emptyTitle": "Aucune plante trouvée",
+    "harvest": "Récolte",
+    "harvestMonths": "Mois de récolte",
+    "maturity": "Maturité",
+    "maturityEndDays": "Jours avant la dernière récolte",
+    "maturityStartDays": "Jours avant la première récolte",
+    "minimumHeight": "Hauteur minimale",
+    "newProfile": "Créer un profil",
+    "newSubcategory": "Créer une sous-catégorie",
+    "noCompanions": "Aucune note de culture associée n'est encore enregistrée pour ce profil.",
+    "noFamily": "Famille botanique à préciser",
+    "noParent": "Sans catégorie parente",
+    "parentCategory": "Catégorie parente",
+    "planting": "Plantation",
+    "plantingMonths": "Mois de plantation",
+    "preferredSun": "Besoin en lumière",
+    "profileDescription": "Exigences du site, maturité et associations en un coup d'œil.",
+    "profileText": "Description du profil",
+    "search": "Rechercher des plantes",
+    "soilRequirements": "Exigences du sol",
+    "sowing": "Semis",
+    "sowingMonths": "Mois de semis",
+    "subcategories": "Sous-catégories ({{count}})",
+    "title": "Encyclopédie des plantes",
+    "waterNeeds": "Besoin en eau",
+    "minimumArea": "Surface minimale"
+  },
+  "filters": {
+    "active": "Planches actives",
+    "allStatus": "Tous les statuts",
+    "allSun": "Tous les ensoleillements",
+    "allTypes": "Tous les types",
+    "archived": "Planches archivées",
+    "empty": "Aucune planche ne correspond aux filtres.",
+    "location": "Filtrer l'emplacement"
+  },
+  "form": {
+    "careNotes": "Notes d'entretien",
+    "choosePlant": "Choisir une plante",
+    "displayName": "Nom affiché",
+    "fieldSection": "Section de culture",
+    "firstHarvestDays": "Jours jusqu'à la première récolte",
+    "footprint": "Surface et position",
+    "footprintHeight": "Profondeur (cm)",
+    "footprintKind": "Affichage",
+    "footprintWidth": "Largeur (cm)",
+    "harvestDate": "Récolte prévue",
+    "harvestPreview": "Calculé automatiquement",
+    "harvestWindow": "Période de récolte",
+    "height": "Hauteur (cm)",
+    "herbArea": "Zone d'herbes",
+    "lastHarvestDays": "Jours jusqu'à la dernière récolte",
+    "length": "Longueur (cm)",
+    "lengthSpacing": "Espacement sur le rang (cm)",
+    "location": "Emplacement",
+    "name": "Nom",
+    "notes": "Notes",
+    "permaculture": "Notes de permaculture",
+    "plannedDate": "Date prévue",
+    "plant": "Plante",
+    "plantType": "Type de plante",
+    "plantedDate": "Date de plantation",
+    "positionX": "Position X (cm)",
+    "positionY": "Position Y (cm)",
+    "quantity": "Quantité",
+    "rowSpacing": "Écartement des rangs (cm)",
+    "singlePlant": "Plante individuelle",
+    "soil": "Sol et structure",
+    "spacing": "Espacement (cm)",
+    "status": "Statut",
+    "sun": "Ensoleillement",
+    "type": "Type de planche",
+    "width": "Largeur (cm)"
+  },
+  "permaculture": {
+    "description": "Privilégiez la diversité, observez votre terrain et adaptez les conseils à votre expérience.",
+    "notes": "Vos notes de permaculture",
+    "title": "Permaculture réfléchie"
+  },
+  "plan": {
+    "actualArea": "Surface",
+    "analysisMode": "Mode d’analyse",
+    "area": "Zone d'herbes",
+    "canvasTitle": "Plan visuel de la planche",
+    "confirmDelete": "Supprimer la plantation",
+    "confirmDeleteDescription": "La plantation sera définitivement retirée de cette planche.",
+    "confirmDeleteTitle": "Supprimer la plantation ?",
+    "confirmRevert": "Marquer comme planifiée",
+    "confirmRevertDescription": "La plante sera à nouveau marquée comme planifiée et pourra être repositionnée dans la planche.",
+    "confirmRevertTitle": "Réinitialiser la plantation ?",
+    "coordinates": "Coordonnée",
+    "empty": "Aucune plante n'est encore prévue.",
+    "fixedPosition": "Les plantes plantées sont fixes dans la planche.",
+    "harvest": "Récolte",
+    "minimumArea": "Surface minimale",
+    "noDimensions": "Indiquez la longueur et la largeur pour utiliser le plan à l'échelle.",
+    "positionAfterAdding": "Vous pourrez ensuite définir sa position directement dans le plan.",
+    "quantity_one": "{{count}} plante",
+    "quantity_other": "{{count}} plantes",
+    "resizeHandle": "Redimensionner la surface",
+    "resizeHint": "Faites glisser les coins pour ajuster la surface.",
+    "size": "Taille",
+    "title": "Plan de plantation",
+    "rotate45": "Tourner de 45°"
+  },
+  "plantTypes": {
+    "flower": "Fleur",
+    "fruit": "Fruit",
+    "green_manure": "Engrais vert",
+    "herb": "Herbe",
+    "other": "Autre",
+    "vegetable": "Légume"
+  },
+  "season": {
+    "description": "Semis, plantation et récolte pour le mois sélectionné.",
+    "empty": "Aucune indication saisonnière pour ce mois.",
+    "title": "Calendrier saisonnier"
+  },
+  "status": {
+    "harvested": "Récolté",
+    "planned": "Prévu",
+    "planted": "Planté",
+    "removed": "Retiré",
+    "sown": "Semé"
+  },
+  "subtitle": "Planifiez les planches, plantations et soins clairement.",
+  "sun": {
+    "flexible": "Adaptable",
+    "full_sun": "Plein soleil",
+    "partial_sun": "Mi-soleil",
+    "shade": "Ombre"
+  },
+  "title": "Gestion des planches",
+  "toasts": {
+    "bedCreated": "Planche créée.",
+    "bedUpdated": "Planche mise à jour.",
+    "careAdded": "Tâche de soin créée.",
+    "inputReset": "Saisie réinitialisée",
+    "plantCreated": "Plante créée.",
+    "plantingAdded": "Plantation planifiée.",
+    "plantingDeleted": "Plantation supprimée.",
+    "starterSeeded": "Les plantes de départ sont prêtes."
+  },
+  "types": {
+    "ground": "Planche au sol",
+    "hugelkultur": "Butte de culture",
+    "permaculture": "Planche de permaculture",
+    "raised": "Bac surélevé"
+  },
+  "water": {
+    "high": "Besoin en eau élevé",
+    "low": "Peu d'eau",
+    "medium": "Besoin en eau moyen"
+  }
+}

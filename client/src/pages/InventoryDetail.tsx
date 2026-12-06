@@ -1,3 +1,5 @@
+import { useBetaAccess } from "@/hooks/useBetaAccess";
+import { invalidateWarehouseForInventoryEdit } from "@/hooks/beta-integration.warehouse.lifecycle";
 import { toLocalDateString, formatBorrowDate } from "@/lib/utils";
 import { useState, useEffect } from "react";
 import { useLocation, useParams } from "wouter";
@@ -24,6 +26,8 @@ import { compressImage } from "@/lib/imageCompression";
 import { useTranslation } from "react-i18next";
 import { QuantityInput, type UnitOption } from "@/components/QuantityInput";
 import { getCurrentLanguage } from "@/lib/i18n";
+import { WarehouseManagementSection } from "@/components/WarehouseManagementSection";
+import { WarehouseAdvancedItemSection } from "@/components/WarehouseAdvancedItemSection";
 
 type Visibility = "private" | "connected" | "selected";
 interface LightboxState { photos: { url: string; label?: string }[]; index: number; }
@@ -33,6 +37,7 @@ export default function InventoryDetail() {
   const itemId = Number(params.id);
   const [, setLocation] = useLocation();
   const { household, member, isAuthenticated } = useCompatAuth();
+  const beta = useBetaAccess({ householdId: household?.householdId, memberId: member?.memberId });
 
   const [isEditing, setIsEditing] = useState(false);
   const [editName, setEditName] = useState("");
@@ -116,7 +121,10 @@ export default function InventoryDetail() {
   });
 
   const updateMutation = trpc.inventory.update.useMutation({
-    onSuccess: () => {
+    onMutate: () => ({ ...beta }),
+    onSuccess: (result, input, snapshot) => {
+      void invalidateWarehouseForInventoryEdit(utils, beta, snapshot, input);
+      if (result.quantityReconciliation?.corrections.length) toast.info(t("inventory:warehouse.regularQuantityReconciled"));
       utils.inventory.getById.invalidate({ itemId });
       utils.inventory.list.invalidate();
       utils.inventory.getAllowedHouseholds.invalidate({ itemId });
@@ -382,12 +390,12 @@ export default function InventoryDetail() {
   return (
     <AppLayout>
       <div className="container py-6 max-w-4xl pb-24">
-        <div className="flex items-center gap-4 mb-6">
+        <div className="flex flex-wrap items-center gap-2 mb-6 sm:gap-4">
           <Button variant="ghost" size="sm" onClick={() => setLocation("/inventory")}>
             <ArrowLeft className="h-4 w-4 mr-2" />
             {t("common:actions.back", "Zurück")}
           </Button>
-          <div className="flex-1" />
+          <div className="hidden flex-1 sm:block" />
           {!isEditing && (
             <>
               <Button variant="default" onClick={() => setShowBorrowDialog(true)}>
@@ -669,6 +677,20 @@ export default function InventoryDetail() {
                 )}
               </CardContent>
             </Card>
+
+            {beta.enabled && item.householdId === household.householdId && <>
+            <WarehouseManagementSection
+              householdId={household.householdId}
+              memberId={member.memberId}
+              itemId={itemId}
+            />
+            <WarehouseAdvancedItemSection
+              householdId={household.householdId}
+              memberId={member.memberId}
+              itemId={itemId}
+              itemName={item.name}
+            />
+            </>}
 
             {/* Tabs: Anfragen + Vorgaben */}
             <Tabs value={detailTab} onValueChange={(v) => setDetailTab(v as "requests" | "guidelines")} className="mb-6">

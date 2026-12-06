@@ -1,7 +1,10 @@
+import { createAdditionalActivityLog } from "../beta-integration.activities.audit";
+import { requireActivityActor } from "../beta-integration.activities.access";
 import { z } from "zod";
 import { publicProcedure, router } from "../_core/trpc";
 import {
   getShoppingItems,
+  getTaskById,
   createShoppingItem,
   updateShoppingItem,
   deleteShoppingItem,
@@ -22,6 +25,7 @@ import {
   shoppingItemAdded,
   shoppingItemUpdated,
   shoppingItemDeleted,
+  shoppingItemCompletionChanged,
   shoppingBatchCompleted,
   shoppingCategoryAdded,
   shoppingCategoryUpdated,
@@ -45,6 +49,10 @@ async function getHouseholdLang(householdId: number): Promise<Lang> {
   const hh = await getHouseholdById(householdId);
   const l = hh?.language ?? "de";
   return (l === "en" || l === "es" || l === "fr" || l === "zh" || l === "tr" || l === "ar") ? (l as Lang) : "de";
+}
+
+export function isValidShoppingCreator(member: { householdId: number; isActive: boolean } | undefined, householdId: number): boolean {
+  return !!member && member.householdId === householdId && member.isActive === true;
 }
 
 export const shoppingRouter = router({
@@ -73,7 +81,8 @@ export const shoppingRouter = router({
         projectId: z.number().nullable().optional(),
      })
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      await requireActivityActor(ctx, input);
       const itemId = await createShoppingItem({
         householdId: input.householdId,
         name: input.name,
@@ -97,6 +106,7 @@ export const shoppingRouter = router({
         action: "added",
         description: shoppingItemAdded(lang, input.name),
         relatedItemId: itemId,
+        metadata: { betaDetails: { itemId, name: input.name, categoryId: input.categoryId ?? null, details: input.details ?? null, notes: input.notes ?? null, neededBy: input.neededBy ?? null, quantity: input.quantity ?? null, unitId: input.unitId ?? null, taskId: input.taskId ?? null, projectId: input.projectId ?? null } },
       });
 
       return { itemId };
@@ -121,13 +131,15 @@ export const shoppingRouter = router({
         projectId: z.number().nullable().optional(),
      })
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      await requireActivityActor(ctx, input);
       const { itemId, householdId, memberId, ...updates } = input;
 
       // Fetch current item name for a meaningful log entry
       const items = await getShoppingItems(householdId);
       const item = items.find((i) => i.id === itemId);
-      const itemName = item?.name ?? String(itemId);
+      if (!item) throw new TRPCError({ code: "NOT_FOUND" });
+      const itemName = item.name;
 
       await updateShoppingItem(itemId, updates);
 
@@ -139,6 +151,7 @@ export const shoppingRouter = router({
         action: "updated",
         description: shoppingItemUpdated(lang, itemName),
         relatedItemId: itemId,
+        metadata: { betaDetails: { itemId, previousValues: { name: item?.name, details: item?.details, quantity: item?.quantity, categoryId: item?.categoryId, neededBy: item?.neededBy, unitId: item?.unitId, taskId: item?.taskId, projectId: item?.projectId }, changedFields: Object.keys(updates), newValues: updates } },
       });
 
       return { success: true };
@@ -154,14 +167,30 @@ export const shoppingRouter = router({
         isCompleted: z.boolean(),
       })
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      await requireActivityActor(ctx, input);
+      const items = await getShoppingItems(input.householdId);
+      const item = items.find((item) => item.id === input.itemId);
+      if (!item) throw new TRPCError({ code: "NOT_FOUND" });
+      if (item.isCompleted === input.isCompleted) return { success: true };
+      const itemName = item.name;
+
       await updateShoppingItem(input.itemId, {
         isCompleted: input.isCompleted,
         completedBy: input.isCompleted ? input.memberId : null,
         completedAt: input.isCompleted ? new Date() : null,
       });
 
-      // Activity log removed - only log when completing shopping via dialog
+      const lang = await getHouseholdLang(input.householdId);
+      await createAdditionalActivityLog({
+        householdId: input.householdId,
+        memberId: input.memberId,
+        activityType: "shopping",
+        action: input.isCompleted ? "completed" : "reopened",
+        description: shoppingItemCompletionChanged(lang, itemName, input.isCompleted),
+        relatedItemId: input.itemId,
+        metadata: { itemId: input.itemId, itemName, isCompleted: input.isCompleted },
+      });
 
       return { success: true };
     }),
@@ -176,11 +205,13 @@ export const shoppingRouter = router({
         itemName: z.string().optional(),
       })
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      await requireActivityActor(ctx, input);
       // Fetch item name before deletion
       const items = await getShoppingItems(input.householdId);
       const item = items.find((i) => i.id === input.itemId);
-      const itemName = input.itemName ?? item?.name ?? String(input.itemId);
+      if (!item) throw new TRPCError({ code: "NOT_FOUND" });
+      const itemName = item.name;
 
       await deleteShoppingItem(input.itemId);
 
@@ -192,6 +223,7 @@ export const shoppingRouter = router({
         action: "deleted",
         description: shoppingItemDeleted(lang, itemName),
         relatedItemId: input.itemId,
+        metadata: { betaDetails: { itemId: input.itemId, deletedItem: item ?? null } },
       });
 
       return { success: true };
@@ -223,7 +255,8 @@ export const shoppingRouter = router({
         })).optional(),
       })
     )
-    .mutation(async ({ input }) => withTaskBalanceTransaction(!!input.balanceEfforts?.length, async () => {
+    .mutation(async ({ input, ctx }) => withTaskBalanceTransaction(!!input.balanceEfforts?.length, async () => {
+      await requireActivityActor(ctx, input);
       const db = await getDb();
       // Die gesperrte aktuelle Auswahl verhindert doppelte Aufwände bei zwei
       // gleichzeitig eingereichten Abschlüssen desselben Einkaufs.
@@ -319,7 +352,8 @@ export const shoppingRouter = router({
         color: z.string().regex(/^#[0-9A-F]{6}$/i).optional(),
       })
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      await requireActivityActor(ctx, input);
       const categoryId = await createShoppingCategory({
         householdId: input.householdId,
         name: input.name,
@@ -333,6 +367,8 @@ export const shoppingRouter = router({
         activityType: "shopping",
         action: "added",
         description: shoppingCategoryAdded(lang, input.name),
+        relatedItemId: categoryId,
+        metadata: { betaDetails: { categoryId, name: input.name, color: input.color ?? null } },
       });
 
       return { categoryId };
@@ -349,13 +385,13 @@ export const shoppingRouter = router({
         color: z.string().regex(/^#[0-9A-F]{6}$/i).optional(),
       })
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      await requireActivityActor(ctx, input);
       // Fetch old name if not provided
-      let oldName = input.oldName;
-      if (!oldName) {
-        const cats = await getShoppingCategories(input.householdId);
-        oldName = cats.find((c) => c.id === input.categoryId)?.name ?? String(input.categoryId);
-      }
+      const cats = await getShoppingCategories(input.householdId);
+      const category = cats.find(c => c.id === input.categoryId);
+      if (!category) throw new TRPCError({ code: "NOT_FOUND" });
+      const oldName = category.name;
 
       await updateShoppingCategory(input.categoryId, {
         name: input.name,
@@ -369,6 +405,8 @@ export const shoppingRouter = router({
         activityType: "shopping",
         action: "updated",
         description: shoppingCategoryUpdated(lang, oldName, input.name),
+        relatedItemId: input.categoryId,
+        metadata: { betaDetails: { categoryId: input.categoryId, previousName: oldName, name: input.name, color: input.color ?? null } },
       });
 
       return { success: true };
@@ -382,11 +420,13 @@ export const shoppingRouter = router({
         memberId: z.number(),
       })
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      await requireActivityActor(ctx, input);
       // Fetch category name before deletion
       const cats = await getShoppingCategories(input.householdId);
       const cat = cats.find((c) => c.id === input.categoryId);
-      const catName = cat?.name ?? String(input.categoryId);
+      if (!cat) throw new TRPCError({ code: "NOT_FOUND" });
+      const catName = cat.name;
 
       await deleteShoppingCategory(input.categoryId);
 
@@ -397,6 +437,8 @@ export const shoppingRouter = router({
         activityType: "shopping",
         action: "deleted",
         description: shoppingCategoryDeleted(lang, catName),
+        relatedItemId: input.categoryId,
+        metadata: { betaDetails: { categoryId: input.categoryId, deletedCategory: cat ?? null } },
       });
 
       return { success: true };
@@ -413,12 +455,16 @@ export const shoppingRouter = router({
         memberId: z.number(),
       })
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      await requireActivityActor(ctx, input);
+      const task = await getTaskById(input.taskId);
+      if (!task || task.householdId !== input.householdId) throw new TRPCError({ code: "NOT_FOUND" });
+      const items = await getShoppingItems(input.householdId);
+      if (input.itemIds.some(id => !items.some(item => item.id === id))) throw new TRPCError({ code: "NOT_FOUND" });
       await linkItemsToTask(input.itemIds, input.taskId);
 
       const lang = await getHouseholdLang(input.householdId);
-      const taskName = input.taskName ?? `#${input.taskId}`;
-      const items = await getShoppingItems(input.householdId);
+      const taskName = task.name;
       const linkedNames = items.filter((i) => input.itemIds.includes(i.id)).map((i) => i.name);
       const itemLabel = linkedNames.length > 0 ? linkedNames.join(", ") : `${input.itemIds.length}`;
 
@@ -428,6 +474,8 @@ export const shoppingRouter = router({
         activityType: "shopping",
         action: "linked",
         description: shoppingTaskLinked(lang, itemLabel, taskName),
+        relatedItemId: input.taskId,
+        metadata: { betaDetails: { taskId: input.taskId, taskName, itemIds: input.itemIds, itemNames: linkedNames } },
       });
 
       return { success: true };
@@ -443,12 +491,14 @@ export const shoppingRouter = router({
         memberId: z.number(),
       })
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      await requireActivityActor(ctx, input);
+      const items = await getShoppingItems(input.householdId);
+      if (input.itemIds.some(id => !items.some(item => item.id === id))) throw new TRPCError({ code: "NOT_FOUND" });
       await unlinkItemsFromTask(input.itemIds);
 
       const lang = await getHouseholdLang(input.householdId);
       const taskName = input.taskName ?? "–";
-      const items = await getShoppingItems(input.householdId);
       const unlinkedNames = items.filter((i) => input.itemIds.includes(i.id)).map((i) => i.name);
       const itemLabel = unlinkedNames.length > 0 ? unlinkedNames.join(", ") : `${input.itemIds.length}`;
 
@@ -458,6 +508,7 @@ export const shoppingRouter = router({
         activityType: "shopping",
         action: "unlinked",
         description: shoppingTaskUnlinked(lang, itemLabel, taskName),
+        metadata: { betaDetails: { taskName, itemIds: input.itemIds, itemNames: unlinkedNames } },
       });
 
       return { success: true };

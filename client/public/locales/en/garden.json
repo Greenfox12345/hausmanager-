@@ -1,0 +1,236 @@
+{
+  "actions": {
+    "addPlanting": "Add planting",
+    "archiveBed": "Archive bed",
+    "editBed": "Edit bed",
+    "newBed": "New bed",
+    "newPlant": "Add plant",
+    "restoreBed": "Restore bed",
+    "seedStarter": "Add starter plants"
+  },
+  "beds": {
+    "description": "Ground beds, raised beds, hugelkultur beds and permaculture areas.",
+    "noDimensions": "Dimensions open",
+    "plantings": "Plantings",
+    "plantings_one": "{{count}} planting",
+    "plantings_other": "{{count}} plantings",
+    "title": "My beds"
+  },
+  "care": {
+    "add": "Task",
+    "description": "Open tasks for the next 14 days.",
+    "dialogTitle": "Create care task",
+    "due": "Due date",
+    "empty": "There are no care tasks at the moment.",
+    "general": "General garden care",
+    "taskTitle": "Task",
+    "taskType": "Task type",
+    "title": "Upcoming care"
+  },
+  "careTypes": {
+    "fertilize": "Fertilize",
+    "harvest": "Harvest",
+    "mulch": "Mulch",
+    "observe": "Observe",
+    "plant": "Plant",
+    "sow": "Sow",
+    "water": "Water",
+    "weed": "Weed"
+  },
+  "companion": {
+    "avoid": "Plan separately",
+    "beneficial": "Favourable combination",
+    "neutral": "Observe locally",
+    "none": "There are no custom notes for this combination yet.",
+    "title": "Companion planting notes"
+  },
+  "dialogs": {
+    "bed": {
+      "description": "Describe the location and core structure of your bed.",
+      "editTitle": "Edit bed",
+      "title": "Create bed"
+    },
+    "plant": {
+      "title": "Create plant"
+    },
+    "planting": {
+      "description": "Choose the plant and its details. After adding it, place it directly in the bed plan.",
+      "title": "Plan planting"
+    }
+  },
+  "empty": {
+    "description": "Create your first bed and plan plantings step by step.",
+    "title": "Let your garden grow"
+  },
+  "encyclopedia": {
+    "addCompanion": "Add companion entry",
+    "addDetails": "Add profile details for better planning.",
+    "addPhoto": "Add photo",
+    "allSun": "All light needs",
+    "allTypes": "All plant types",
+    "averageDefaults": "average defaults",
+    "botanicalFamily": "Botanical family",
+    "categoryVaries": "Profile values are maintained in the subcategories because they may differ.",
+    "chooseCompanion": "Choose plant",
+    "companions": "Companion planting",
+    "createTitle": "Create plant profile",
+    "days": "days",
+    "description": "Search and maintain plant profiles for your garden planning.",
+    "editTitle": "Edit plant profile",
+    "editorDescription": "Record site, maturity and seasonal windows for this plant.",
+    "emptyDescription": "Adjust your search or create your own plant profile.",
+    "emptyTitle": "No plants found",
+    "harvest": "Harvest",
+    "harvestMonths": "Harvest months",
+    "maturity": "Maturity",
+    "maturityEndDays": "Days to last harvest",
+    "maturityStartDays": "Days to first harvest",
+    "minimumArea": "Minimum area",
+    "minimumHeight": "Minimum height",
+    "newProfile": "Create profile",
+    "newSubcategory": "Create subcategory",
+    "noCompanions": "No companion planting notes have been saved for this profile yet.",
+    "noFamily": "Plant family pending",
+    "noParent": "No parent category",
+    "parentCategory": "Parent category",
+    "planting": "Planting",
+    "plantingMonths": "Planting months",
+    "preferredSun": "Light needs",
+    "profileDescription": "Site needs, maturity and companion planting at a glance.",
+    "profileText": "Profile description",
+    "search": "Search plants",
+    "soilRequirements": "Soil requirements",
+    "sowing": "Sowing",
+    "sowingMonths": "Sowing months",
+    "subcategories": "Subcategories ({{count}})",
+    "title": "Plant encyclopedia",
+    "waterNeeds": "Water needs"
+  },
+  "filters": {
+    "active": "Active beds",
+    "allStatus": "All statuses",
+    "allSun": "All sun levels",
+    "allTypes": "All bed types",
+    "archived": "Archived beds",
+    "empty": "No beds match the selected filters.",
+    "location": "Filter location"
+  },
+  "form": {
+    "careNotes": "Care notes",
+    "choosePlant": "Choose plant",
+    "displayName": "Display name",
+    "fieldSection": "Field section",
+    "firstHarvestDays": "Days to first harvest",
+    "footprint": "Footprint & position",
+    "footprintHeight": "Depth (cm)",
+    "footprintKind": "Display",
+    "footprintWidth": "Width (cm)",
+    "harvestDate": "Expected harvest",
+    "harvestPreview": "Calculated automatically",
+    "harvestWindow": "Harvest window",
+    "height": "Height (cm)",
+    "herbArea": "Herb area",
+    "lastHarvestDays": "Days to last harvest",
+    "length": "Length (cm)",
+    "lengthSpacing": "In-row spacing (cm)",
+    "location": "Location",
+    "name": "Name",
+    "notes": "Notes",
+    "permaculture": "Permaculture notes",
+    "plannedDate": "Planned date",
+    "plant": "Plant",
+    "plantType": "Plant type",
+    "plantedDate": "Planted date",
+    "positionX": "Position X (cm)",
+    "positionY": "Position Y (cm)",
+    "quantity": "Quantity",
+    "rowSpacing": "Row spacing (cm)",
+    "singlePlant": "Individual plant",
+    "soil": "Soil & structure",
+    "spacing": "Plant spacing (cm)",
+    "status": "Status",
+    "sun": "Sun exposure",
+    "type": "Bed type",
+    "width": "Width (cm)"
+  },
+  "permaculture": {
+    "description": "Plan for diversity, observe your site and adapt recommendations to your own experience.",
+    "notes": "Your permaculture notes",
+    "title": "Thoughtful permaculture"
+  },
+  "plan": {
+    "actualArea": "Area",
+    "analysisMode": "Analysis mode",
+    "area": "Herb area",
+    "canvasTitle": "Visual bed plan",
+    "confirmDelete": "Delete planting",
+    "confirmDeleteDescription": "This planting will be permanently removed from the bed.",
+    "confirmDeleteTitle": "Delete planting?",
+    "confirmRevert": "Mark as planned",
+    "confirmRevertDescription": "The plant will be marked as planned again and can then be repositioned in the bed.",
+    "confirmRevertTitle": "Reset planting?",
+    "coordinates": "Coordinate",
+    "empty": "No plants planned yet. Add a planting.",
+    "fixedPosition": "Planted plants are fixed in the bed.",
+    "harvest": "Harvest",
+    "minimumArea": "Minimum area",
+    "noDimensions": "Enter the bed length and width to use the scaled plan.",
+    "positionAfterAdding": "Set its position directly in the bed plan afterwards.",
+    "quantity_one": "{{count}} plant",
+    "quantity_other": "{{count}} plants",
+    "resizeHandle": "Resize area",
+    "resizeHint": "Drag the corners to adjust the area.",
+    "size": "Size",
+    "title": "Planting plan",
+    "rotate45": "Rotate by 45°"
+  },
+  "plantTypes": {
+    "flower": "Flower",
+    "fruit": "Fruit",
+    "green_manure": "Green manure",
+    "herb": "Herb",
+    "other": "Other",
+    "vegetable": "Vegetable"
+  },
+  "season": {
+    "description": "Sowing, planting and harvesting for the selected month.",
+    "empty": "There are no seasonal notes for the selected month and saved plants.",
+    "title": "Season calendar"
+  },
+  "status": {
+    "harvested": "Harvested",
+    "planned": "Planned",
+    "planted": "Planted",
+    "removed": "Removed",
+    "sown": "Sown"
+  },
+  "subtitle": "Plan beds, plantings and care at a glance.",
+  "sun": {
+    "flexible": "Adaptable",
+    "full_sun": "Full sun",
+    "partial_sun": "Partial sun",
+    "shade": "Shade"
+  },
+  "title": "Garden beds",
+  "toasts": {
+    "bedCreated": "Bed created.",
+    "bedUpdated": "Bed updated.",
+    "careAdded": "Care task created.",
+    "inputReset": "Input reset",
+    "plantCreated": "Plant created.",
+    "plantingAdded": "Planting planned.",
+    "plantingDeleted": "Planting deleted.",
+    "starterSeeded": "Starter plants and companion notes are ready."
+  },
+  "types": {
+    "ground": "Ground bed",
+    "hugelkultur": "Hugelkultur bed",
+    "permaculture": "Permaculture bed",
+    "raised": "Raised bed"
+  },
+  "water": {
+    "high": "High water",
+    "low": "Low water",
+    "medium": "Moderate water"
+  }
+}

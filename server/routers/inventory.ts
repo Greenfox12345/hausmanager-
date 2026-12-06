@@ -1,3 +1,5 @@
+import { TRPCError } from "@trpc/server";
+import { inventoryWriteProcedure, validateInventoryWrite } from "../lib/beta-integration.warehouse.inventory-access";
 import { z } from "zod";
 import { protectedProcedure, router } from "../_core/trpc";
 import {
@@ -44,7 +46,7 @@ export const inventoryRouter = router({
       return await getInventoryItemById(input.itemId);
     }),
 
-  add: protectedProcedure
+  add: inventoryWriteProcedure
     .input(
       z.object({
         householdId: z.number(),
@@ -59,8 +61,9 @@ export const inventoryRouter = router({
         unitId: z.number().nullable().optional(),
       })
     )
-    .mutation(async ({ input }) => {
-      const result = await addInventoryItem(input);
+    .mutation(async ({ input, ctx }) => {
+      await validateInventoryWrite(input);
+      const result = await addInventoryItem({ ...input, memberId: ctx.inventoryMember.id });
 
       // Fetch member name and household language for the log entry
       const [member, lang] = await Promise.all([
@@ -75,17 +78,18 @@ export const inventoryRouter = router({
 
       await createActivityLog({
         householdId: input.householdId,
-        memberId: input.memberId,
+        memberId: ctx.inventoryMember.id,
         activityType: "inventory",
         action: "added",
         description: inventoryItemAdded(lang, input.name, categoryName),
         relatedItemId: result.id,
+        metadata: { itemId: result.id, betaDetails: { name: input.name, categoryId: input.categoryId, details: input.details ?? null, ownershipType: input.ownershipType, ownerIds: input.ownerIds ?? [], quantity: input.quantity ?? null, unitId: input.unitId ?? null } },
       });
 
       return result;
     }),
 
-  update: protectedProcedure
+  update: inventoryWriteProcedure
     .input(
       z.object({
         itemId: z.number(),
@@ -103,12 +107,13 @@ export const inventoryRouter = router({
         unitId: z.number().nullable().optional(),
       })
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      await validateInventoryWrite(input, input.allowedHouseholdIds ? await getConnectedHouseholdIds(input.householdId) : []);
       // Fetch item before update for name and change tracking
       const existingItem = await getInventoryItemById(input.itemId);
       const itemName = existingItem?.name ?? String(input.itemId);
 
-      const result = await updateInventoryItem(input);
+      const result = await updateInventoryItem({ ...input, memberId: ctx.inventoryMember.id });
 
       // Update visibility atomically in the same mutation to avoid race conditions
       if (input.visibility !== undefined) {
@@ -138,17 +143,18 @@ export const inventoryRouter = router({
 
       await createActivityLog({
         householdId: input.householdId,
-        memberId: input.memberId,
+        memberId: ctx.inventoryMember.id,
         activityType: "inventory",
         action: "updated",
         description: inventoryItemUpdated(lang, itemName, changes),
         relatedItemId: input.itemId,
+        metadata: { itemId: input.itemId, betaDetails: { changedFields: Object.entries(input).filter(([key, value]) => !["itemId", "householdId", "memberId"].includes(key) && value !== undefined).map(([key]) => key), previousValues: existingItem ?? null, newValues: { name: input.name, details: input.details, categoryId: input.categoryId, photoUrls: input.photoUrls, ownershipType: input.ownershipType, ownerIds: input.ownerIds, quantity: input.quantity, unitId: input.unitId, visibility: input.visibility, allowedHouseholdIds: input.allowedHouseholdIds } } },
       });
 
       return result;
     }),
 
-  delete: protectedProcedure
+  delete: inventoryWriteProcedure
     .input(
       z.object({
         itemId: z.number(),
@@ -156,7 +162,8 @@ export const inventoryRouter = router({
         memberId: z.number(),
       })
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      await validateInventoryWrite(input);
       // Fetch item before deletion for name
       const existingItem = await getInventoryItemById(input.itemId);
       const itemName = existingItem?.name ?? String(input.itemId);
@@ -171,11 +178,12 @@ export const inventoryRouter = router({
 
       await createActivityLog({
         householdId: input.householdId,
-        memberId: input.memberId,
+        memberId: ctx.inventoryMember.id,
         activityType: "inventory",
         action: "deleted",
         description: inventoryItemDeleted(lang, itemName),
         relatedItemId: input.itemId,
+        metadata: { itemId: input.itemId, betaDetails: { deletedItem: existingItem ?? null } },
       });
 
       return result;
@@ -193,16 +201,24 @@ export const inventoryRouter = router({
   /**
    * Set visibility of an inventory item (private / connected / selected)
    */
-  setVisibility: protectedProcedure
+  setVisibility: inventoryWriteProcedure
     .input(
       z.object({
         itemId: z.number(),
+        householdId: z.number().optional(),
+        memberId: z.number().optional(),
         visibility: z.enum(["private", "connected", "selected"]),
         allowedHouseholdIds: z.array(z.number()).optional(),
       })
     )
-    .mutation(async ({ input }) => {
-      return await setInventoryItemVisibility(input);
+    .mutation(async ({ input, ctx }) => {
+      const householdId = ctx.inventoryMember.householdId;
+      await validateInventoryWrite({ ...input, householdId }, input.allowedHouseholdIds ? await getConnectedHouseholdIds(householdId) : []);
+      const item = await getInventoryItemById(input.itemId);
+      const result = await setInventoryItemVisibility(input);
+      const lang = await getHouseholdLang(householdId);
+      await createActivityLog({ householdId, memberId: ctx.inventoryMember.id, activityType: "inventory", action: "visibility_updated", description: inventoryItemUpdated(lang, item?.name ?? String(input.itemId)), relatedItemId: input.itemId, metadata: { itemId: input.itemId, previousVisibility: item?.visibility ?? null, visibility: input.visibility, allowedHouseholdIds: input.allowedHouseholdIds ?? [] } });
+      return result;
     }),
 
   /**

@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useBetaAccess } from "@/hooks/useBetaAccess";
+import { useWarehouseAbortScope, invalidateWarehouseForInventoryEdit, warehouseLanguage } from "@/hooks/beta-integration.warehouse.lifecycle";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation } from "wouter";
 import { useCompatAuth } from "@/hooks/useCompatAuth";
@@ -11,13 +13,14 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { toast } from "sonner";
-import { Plus, Trash2, Filter, Edit2, FolderPlus, Package, Image, ImageOff, Minus, ChevronDown, ChevronUp } from "lucide-react";
+import { Plus, Trash2, Filter, Edit2, FolderPlus, Package, Image, ImageOff, Minus, ChevronDown, ChevronUp, ScanBarcode, CircleAlert } from "lucide-react";
 import PageHeader from "@/components/PageHeader";
 import { BottomNav } from "@/components/BottomNav";
 import { compressImage } from "@/lib/imageCompression";
 import { QuantityInput, formatQuantityWithUnit, type UnitOption } from "@/components/QuantityInput";
 import { getCurrentLanguage } from "@/lib/i18n";
 import { ManageUnitsDialog } from "@/components/ManageUnitsDialog";
+import { BarcodeScannerDialog } from "@/components/BarcodeScannerDialog";
 
 // Helper function to normalize photoUrls to object format
 const normalizePhotoUrls = (photoUrls: any): Array<{ url: string; filename: string }> => {
@@ -39,15 +42,20 @@ const normalizePhotoUrls = (photoUrls: any): Array<{ url: string; filename: stri
 };
 
 export default function Inventory() {
-  const { t } = useTranslation(["inventory", "common"]);
+  const { t, i18n } = useTranslation(["inventory", "common"]);
+  const language = warehouseLanguage(i18n);
   const [, setLocation] = useLocation();
   const { household, member, isAuthenticated } = useCompatAuth();
+  const beta = useBetaAccess({ householdId: household?.householdId, memberId: member?.memberId });
 
   // State
   const [filterCategory, setFilterCategory] = useState<number | null>(null);
   const [filterOwner, setFilterOwner] = useState<number | null>(null);
   const [showAddDialog, setShowAddDialog] = useState(false);
   const [showCategoryDialog, setShowCategoryDialog] = useState(false);
+  const [showBarcodeScanner, setShowBarcodeScanner] = useState(false);
+  const barcodeScope = useWarehouseAbortScope(beta, showBarcodeScanner);
+  useEffect(() => { setShowBarcodeScanner(false); }, [beta.enabled, beta.generation, beta.householdId, beta.memberId]);
 
   // Category management state
   const [newCategoryName, setNewCategoryName] = useState("");
@@ -117,6 +125,11 @@ export default function Inventory() {
       currentHouseholdId: household?.householdId,
     },
     { enabled: !!household, refetchInterval: 30000 }
+  );
+
+  const { data: lowStockItems = [] } = trpc.warehouse.getLowStock.useQuery(
+    { householdId: household?.householdId ?? 0, memberId: member?.memberId ?? 0 },
+    { enabled: beta.enabled, trpc: { abortOnUnmount: true } }
   );
 
   // Get pending borrow requests per item
@@ -201,7 +214,10 @@ export default function Inventory() {
   });
 
   const updateItemMutation = trpc.inventory.update.useMutation({
-    onSuccess: () => {
+    onMutate: () => ({ ...beta }),
+    onSuccess: (result, input, snapshot) => {
+      void invalidateWarehouseForInventoryEdit(utils, beta, snapshot, input);
+      if (result.quantityReconciliation?.corrections.length) toast.info(t("inventory:warehouse.regularQuantityReconciled"));
       utils.inventory.list.invalidate();
     },
     onError: () => {
@@ -262,6 +278,30 @@ export default function Inventory() {
     if (confirm(t("common:messages.confirmDelete", "Artikel wirklich löschen?"))) {
       deleteItemMutation.mutate({ itemId, householdId: household.householdId, memberId: member.memberId });
     }
+  };
+
+  const handleBarcodeDetected = async (code: string, options?: { continuous: boolean }) => {
+    const snapshot = { ...beta };
+    if (!beta.isCurrent(snapshot) || !household || !member) return;
+    const controller = barcodeScope.start();
+    try {
+      const match = await utils.client.warehouse.resolveBarcode.query({
+        householdId: household.householdId,
+        memberId: member.memberId,
+        code,
+      }, { signal: controller.signal });
+      if (controller.signal.aborted || !beta.isCurrent(snapshot)) return;
+      if (!match) {
+        toast.error(t("inventory:warehouse.codeNotFound", "Für diesen Barcode wurde kein Artikel gefunden."));
+        return;
+      }
+      toast.success(t("inventory:warehouse.codeResolved", { item: match.itemName, defaultValue: "Artikel „{{item}}“ gefunden." }));
+      if (options?.continuous) return { label: match.itemName };
+      setLocation(`/inventory/${match.itemId}`);
+    } catch {
+      if (controller.signal.aborted || !beta.isCurrent(snapshot)) return;
+      toast.error(t("inventory:warehouse.scanError", "Barcode konnte nicht geprüft werden."));
+    } finally { barcodeScope.finish(controller); }
   };
 
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -414,7 +454,30 @@ export default function Inventory() {
             <Plus className="h-4 w-4 mr-2" />
             {t('inventory:newItem')}
           </Button>
+          {beta.enabled && <Button variant="outline" onClick={() => { if (beta.isCurrent(beta)) setShowBarcodeScanner(true); }}>
+            <ScanBarcode className="h-4 w-4 mr-2" />
+            {t('inventory:warehouse.scanButton', 'Barcode scannen')}
+          </Button>}
         </div>
+
+        {beta.enabled && lowStockItems.length > 0 && (
+          <Card className="mb-4 border-amber-400 bg-amber-50/70 dark:border-amber-700 dark:bg-amber-950/20">
+            <CardContent className="flex gap-3 p-4">
+              <CircleAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-700 dark:text-amber-400" />
+              <div className="min-w-0">
+                <p className="font-semibold text-amber-900 dark:text-amber-200">{t('inventory:warehouse.lowStockTitle', 'Mindestbestände unterschritten')}</p>
+                <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-sm text-amber-900/80 dark:text-amber-200/80">
+                  {lowStockItems.slice(0, 5).map((entry) => (
+                    <button key={entry.stockId} type="button" className="underline underline-offset-2" onClick={() => setLocation(`/inventory/${entry.itemId}`)}>
+                      {entry.itemName} · {entry.locationName} ({Number(entry.quantity).toLocaleString(language, { maximumFractionDigits: 3 })}/{Number(entry.minimumStock).toLocaleString(language, { maximumFractionDigits: 3 })}{entry.unitSymbol ? ` ${entry.unitSymbol}` : ""})
+                    </button>
+                  ))}
+                  {lowStockItems.length > 5 && <span>{t('inventory:warehouse.moreWarnings', { count: lowStockItems.length - 5, defaultValue: '+{{count}} weitere' })}</span>}
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        )}
 
         {/* Filter + Management – collapsible */}
         <Card className="mb-4">
@@ -939,6 +1002,12 @@ export default function Inventory() {
           </form>
         </DialogContent>
       </Dialog>
+
+      {beta.enabled && <BarcodeScannerDialog
+        open={showBarcodeScanner}
+        onOpenChange={(open) => { if (!open) barcodeScope.cancel(); setShowBarcodeScanner(open); }}
+        onDetected={handleBarcodeDetected}
+      />}
 
       <BottomNav />
     </AppLayout>

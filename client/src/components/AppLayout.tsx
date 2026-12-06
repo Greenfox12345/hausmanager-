@@ -41,6 +41,10 @@ import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { useTranslation } from "react-i18next";
 import { DemoBanner } from "@/components/DemoBanner";
 import { useTutorial } from "@/contexts/TutorialContext";
+import { useBetaAccess } from "@/hooks/useBetaAccess";
+import { filterActivitiesForBeta } from "@shared/betaActivityVisibility";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { ChevronDown, Sprout } from "lucide-react";
 
 
 interface AppLayoutProps {
@@ -50,6 +54,8 @@ interface AppLayoutProps {
 export default function AppLayout({ children }: AppLayoutProps) {
   const [, setLocation] = useLocation();
   const { user, currentHousehold, logout: userLogout, setCurrentHousehold, isDemoSession } = useUserAuth();
+  const beta = useBetaAccess();
+  const betaSnapshot = { ...beta };
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const { openTutorial } = useTutorial();
   const { t, i18n } = useTranslation("common");
@@ -70,6 +76,10 @@ export default function AppLayout({ children }: AppLayoutProps) {
   // Use new user-based auth system
   const household = currentHousehold ? { householdId: currentHousehold.householdId, householdName: currentHousehold.householdName } : null;
   const member = currentHousehold ? { memberId: currentHousehold.memberId, memberName: currentHousehold.memberName, householdId: currentHousehold.householdId } : null;
+  const activityIdentity = `${beta.generation}:${user?.id}:${member?.householdId}:${member?.memberId}`;
+  const liveActivityIdentity = useRef(activityIdentity);
+  const activityOwner = useRef(activityIdentity);
+  liveActivityIdentity.current = activityIdentity;
   const logout = () => {
     userLogout();
     setLocation("/login");
@@ -85,9 +95,23 @@ export default function AppLayout({ children }: AppLayoutProps) {
   const switchHouseholdMutation = trpc.householdManagement.switchHousehold.useMutation();
   const { data: newActivitiesData } = trpc.activities.getNewSinceLastVisit.useQuery(
     { householdId: member?.householdId ?? 0, memberId: member?.memberId ?? 0, limit: 20 },
-    { enabled: !!member?.householdId && !!member?.memberId && !isDemoSession, staleTime: 0 },
+    { enabled: !!member?.householdId && !!member?.memberId && !isDemoSession, staleTime: 0,
+      // This remains a normal API, but another person/verification generation
+      // must not inherit the previous person's same-household overview cache.
+      queryKeyHashFn: key => JSON.stringify([activityIdentity, key]),
+      trpc: { abortOnUnmount: true } },
   );
   const markActivitiesViewedMutation = trpc.activities.markActivitiesViewed.useMutation();
+  // Ordinary activities remain available. Stale ON-cache additions disappear
+  // immediately during OFF/unknown/loading, before opening the overview dialog.
+  const visibleActivities = filterActivitiesForBeta(newActivitiesData?.activities ?? [], beta.enabled);
+
+  useEffect(() => {
+    activityOwner.current = activityIdentity;
+    setActivityOverviewOpen(false);
+    pendingActivityReadThroughRef.current = null;
+    handledActivityReadThroughRef.current = null;
+  }, [activityIdentity]);
 
   useEffect(() => {
     if (!newActivitiesData || !member?.householdId || !member.memberId) return;
@@ -96,7 +120,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
     handledActivityReadThroughRef.current = readThroughKey;
     pendingActivityReadThroughRef.current = new Date(newActivitiesData.readThrough);
 
-    if (newActivitiesData.activities.length > 0) {
+    if (visibleActivities.length > 0) {
       setActivityOverviewOpen(true);
       return;
     }
@@ -107,9 +131,10 @@ export default function AppLayout({ children }: AppLayoutProps) {
       readThrough: new Date(newActivitiesData.readThrough),
     });
     pendingActivityReadThroughRef.current = null;
-  }, [newActivitiesData, member?.householdId, member?.memberId]);
+  }, [newActivitiesData, member?.householdId, member?.memberId, activityIdentity, beta.enabled]);
 
   const handleActivityOverviewOpenChange = (open: boolean) => {
+    if (activityIdentity !== liveActivityIdentity.current || activityOwner.current !== liveActivityIdentity.current) return;
     setActivityOverviewOpen(open);
     if (open || !member?.householdId || !member.memberId || !pendingActivityReadThroughRef.current) return;
     markActivitiesViewedMutation.mutate({
@@ -121,6 +146,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
   };
   const checkDueTasksMutation = trpc.notifications.checkDueTasksOnAppOpen.useMutation({
     onSuccess: (result) => {
+      if (activityIdentity !== liveActivityIdentity.current) return;
       if (result.created > 0 && member) {
         utils.notifications.list.invalidate({ householdId: member.householdId, memberId: member.memberId });
         utils.notifications.getUnreadCount.invalidate({ householdId: member.householdId, memberId: member.memberId });
@@ -140,6 +166,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
         onSuccess: (result) => {
           // Während der Ruhezeit nicht markieren, damit eine spätere Öffnung
           // außerhalb der Ruhezeit die In-App-Erinnerung noch erzeugen kann.
+          if (activityIdentity !== liveActivityIdentity.current) return;
           if (result.skipped !== "quiet-hours") sessionStorage.setItem(storageKey, "1");
         },
       },
@@ -233,6 +260,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
       href: "/members",
       color: "text-accent",
     },
+    ...(beta.enabled ? [{ title: t("nav.garden"), icon: Sprout, href: "/garden", color: "text-emerald-600", betaOnly: true }] : []),
   ];
 
   const handleLogout = () => {
@@ -243,6 +271,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
   const handleSwitchHousehold = async (householdId: number, householdName: string) => {
     try {
       const result = await switchHouseholdMutation.mutateAsync({ householdId });
+      if (activityIdentity !== liveActivityIdentity.current) return;
       
       // Update UserAuthContext with new household data
       const newHouseholdData = {
@@ -341,6 +370,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
               key={item.href}
               data-nav={item.href}
               onClick={() => {
+                if ("betaOnly" in item && !beta.isCurrent(betaSnapshot)) return;
                 setLocation(item.href);
                 setSidebarOpen(false);
               }}
@@ -363,7 +393,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
         })}
       </nav>
 
-      <div className="p-4 border-t space-y-2">
+      <div className="flex flex-col gap-2 p-4 border-t">
         {isDemoSession ? (
           /* Demo users: show "Create Account" CTA instead of profile link */
           <Button
@@ -397,6 +427,11 @@ export default function AppLayout({ children }: AppLayoutProps) {
           <LogOut className="h-4 w-4" />
           {isDemoSession ? t("demo.exitDemo", "Demo beenden") : t("nav.logout")}
         </Button>
+        {beta.enabled && <BetaWarehouseNavigation key={activityIdentity} onNavigate={(path) => {
+          if (!beta.isCurrent(betaSnapshot)) return;
+          setLocation(path); setSidebarOpen(false);
+          if (path === "/#profi-lager") window.dispatchEvent(new Event("hashchange"));
+        }} />}
       </div>
     </div>
   );
@@ -489,7 +524,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
             </DialogDescription>
           </DialogHeader>
           <div className="max-h-[55vh] space-y-2 overflow-y-auto pr-1">
-            {newActivitiesData?.activities.map((activity) => (
+            {visibleActivities.map((activity) => (
               <div key={activity.id} className="rounded-md border bg-muted/35 px-3 py-2">
                 <p className="text-sm">{activity.description}</p>
                 <time className="mt-1 block text-xs text-muted-foreground">
@@ -509,4 +544,23 @@ export default function AppLayout({ children }: AppLayoutProps) {
       {/* DemoTutorial wird global in App.tsx gerendert und via TutorialContext gesteuert */}
     </div>
   );
+}
+
+/** Additional last footer block; OFF/identity changes unmount its expanded state. */
+function BetaWarehouseNavigation({ onNavigate }: { onNavigate: (path: string) => void }) {
+  const beta = useBetaAccess();
+  const snapshot = { ...beta };
+  const { t } = useTranslation("common");
+  const [open, setOpen] = useState(() => window.location.pathname.startsWith("/inventory"));
+  if (!beta.enabled) return null;
+  return <Collapsible open={open} onOpenChange={(next) => { if (beta.isCurrent(snapshot)) setOpen(next); }} className="rounded-lg border border-orange-200 bg-orange-50/50 p-1 dark:border-orange-900/60 dark:bg-orange-950/15">
+    <CollapsibleTrigger asChild>
+      <button type="button" className="flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left font-medium transition-colors hover:bg-orange-100/70 dark:hover:bg-orange-900/30" aria-label={t("nav.proWarehouse", "Profi-Lager")}>
+        <Package className="h-5 w-5 text-orange-600" /><span className="flex-1">{t("nav.proWarehouse", "Profi-Lager")}</span><ChevronDown className={cn("h-4 w-4 transition-transform", open && "rotate-180")} />
+      </button>
+    </CollapsibleTrigger>
+    <CollapsibleContent className="space-y-1 px-1 pb-1">
+      {[{ title: t("nav.proWarehouseInventory", "Lagerverwaltung"), href: "/inventory", icon: Package }, { title: t("nav.proWarehouseDashboard", "Lager-Dashboard"), href: "/#profi-lager", icon: History }].map(item => <button key={item.href} type="button" className="flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm hover:bg-orange-100/70 dark:hover:bg-orange-900/30" onClick={() => { if (beta.isCurrent(snapshot)) onNavigate(item.href); }}><item.icon className="h-4 w-4" /><span>{item.title}</span></button>)}
+    </CollapsibleContent>
+  </Collapsible>;
 }

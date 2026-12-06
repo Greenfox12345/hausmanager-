@@ -26,7 +26,11 @@
     },
     "tutorial": "Eğitim",
     "plankiste": "Plan Kutusu",
-    "plansack": "Plan Çantası"
+    "plansack": "Plan Çantası",
+    "garden": "Bahçe yatakları",
+    "proWarehouse": "Profesyonel depo",
+    "proWarehouseDashboard": "Depo panosu",
+    "proWarehouseInventory": "Depo yönetimi"
   },
   "actions": {
     "save": "Kaydet",
@@ -233,7 +237,8 @@
     "signInToContinue": "Devam etmek için oturum açın",
     "accessRequiresAuth": "Bu kontrol paneline erişim kimlik doğrulama gerektirir. Giriş akışını başlatmak için devam edin.",
     "signIn": "Oturum aç",
-    "signOut": "Oturum kapat"
+    "signOut": "Oturum kapat",
+    "profile": "Kişisel profil"
   },
   "notifications": {
     "title": "Bildirimler",
@@ -264,7 +269,8 @@
   "errors": {
     "generic": "Hata: ",
     "saveFailed": "Kaydedilemedi",
-    "notLoggedIn": "Lütfen giriş yapın"
+    "notLoggedIn": "Lütfen giriş yapın",
+    "notAuthenticated": "Lütfen giriş yap ve haneni seç."
   },
   "profile": {
     "title": "Profili Düzenle",
@@ -300,7 +306,11 @@
     "currentPasswordRequired": "Lütfen mevcut şifrenizi girin",
     "newPasswordRequired": "Lütfen yeni bir şifre girin",
     "passwordTooShort": "Şifre en az 8 karakter uzunluğunda olmalıdır",
-    "passwordMismatch": "Şifreler eşleşmiyor"
+    "passwordMismatch": "Şifreler eşleşmiyor",
+    "betaSettings": "Beta ayarları",
+    "betaDescription": "Yeni depo, bahçe ve üye istatistikleri özelliklerini yalnızca kendin için etkinleştir. Kapatıldığında verilerin korunur.",
+    "betaUpdated": "Beta ayarları kaydedildi",
+    "betaUpdateError": "Beta ayarları kaydedilemedi."
   },
   "cancel": "İptal Et",
   "add": "Ekle",
@@ -479,5 +489,26 @@
   "close": "Kapat",
   "reset": "Sıfırla",
   "home": "Ana sayfa",
-  "login": "Giriş yap"
+  "login": "Giriş yap",
+  "beta": {
+    "accessRequired": "Bu özelliği kullanmak için kişisel profilinde beta ayarlarını etkinleştir.",
+    "loading": "Beta ayarları yükleniyor…"
+  },
+  "activityDetails": {
+    "title": "Ek etkinlik ayrıntıları",
+    "fields": {
+      "name": "Ad",
+      "title": "Başlık",
+      "details": "Ayrıntılar",
+      "description": "Açıklama",
+      "quantity": "Miktar",
+      "startDate": "Başlangıç tarihi",
+      "endDate": "Bitiş tarihi",
+      "status": "Durum",
+      "notes": "Notlar",
+      "borrowStartDate": "Ödünç alma başlangıcı",
+      "borrowEndDate": "Ödünç alma bitişi",
+      "borrowStatus": "Ödünç durumu"
+    }
+  }
 }

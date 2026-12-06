@@ -1,3 +1,8 @@
+import { requireActivityActor } from "../beta-integration.activities.access";
+import { createAdditionalActivityLog } from "../beta-integration.activities.audit";
+import { notificationCreated, notificationPreferencesUpdated, notificationPreferenceDetails } from "../activityTexts";
+import { householdMembers } from "../../drizzle/schema";
+import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { publicProcedure, router } from "../_core/trpc";
 import { getDb, getHouseholdById, getTasks } from "../db";
@@ -66,7 +71,8 @@ export const notificationsRouter = router({
         notificationId: z.number(),
       })
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      const actor = await requireActivityActor(ctx, input);
       const db = await getDb();
       if (!db) throw new Error("Database not available");
 
@@ -89,7 +95,8 @@ export const notificationsRouter = router({
    */
   markAllAsRead: publicProcedure
     .input(z.object({ householdId: z.number(), memberId: z.number() }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      const actor = await requireActivityActor(ctx, input);
       const db = await getDb();
       if (!db) throw new Error("Database not available");
 
@@ -118,7 +125,8 @@ export const notificationsRouter = router({
         notificationId: z.number(),
       })
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      const actor = await requireActivityActor(ctx, input);
       const db = await getDb();
       if (!db) throw new Error("Database not available");
 
@@ -150,10 +158,13 @@ export const notificationsRouter = router({
         relatedProjectId: z.number().optional(),
       })
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      const actor = await requireActivityActor(ctx, { householdId: input.householdId });
       const db = await getDb();
       if (!db) throw new Error("Database not available");
 
+      const [recipient] = await db.select({ id: householdMembers.id }).from(householdMembers).where(and(eq(householdMembers.id, input.memberId), eq(householdMembers.householdId, input.householdId), eq(householdMembers.isActive, true))).limit(1);
+      if (!recipient) throw new TRPCError({ code: "FORBIDDEN" });
       const [notification] = await db.insert(notifications).values({
         householdId: input.householdId,
         memberId: input.memberId,
@@ -165,6 +176,10 @@ export const notificationsRouter = router({
         isRead: false,
       });
 
+      try {
+      const household = await getHouseholdById(input.householdId);
+      await createAdditionalActivityLog({ householdId: input.householdId, memberId: actor.id, activityType: "other", action: "notificationCreated", relatedItemId: input.relatedTaskId ?? input.relatedProjectId, description: notificationCreated((household?.language ?? "de") as NotificationLanguage, input.title), metadata: { recipientMemberId: input.memberId, notificationType: input.type, notificationTitle: input.title, relatedTaskId: input.relatedTaskId ?? null, relatedProjectId: input.relatedProjectId ?? null } });
+      } catch (error) { console.error("[Beta integration] Auxiliary notification metadata unavailable", error); }
       return notification;
     }),
 
@@ -228,7 +243,8 @@ export const notificationsRouter = router({
         dndEndTime: z.string().nullable().optional(),
       })
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      const actor = await requireActivityActor(ctx, input);
       const db = await getDb();
       if (!db) throw new Error("Database not available");
 
@@ -274,6 +290,14 @@ export const notificationsRouter = router({
         });
       }
 
+      try {
+      const changes = Object.fromEntries(Object.entries(updateData).filter(([key, value]) => value !== (existing[0] as any)?.[key]));
+      if (Object.keys(changes).length) {
+        const household = await getHouseholdById(input.householdId);
+        const lang = (household?.language ?? "de") as NotificationLanguage;
+        await createAdditionalActivityLog({ householdId: input.householdId, memberId: actor.id, activityType: "member", action: "notificationPreferencesUpdated", description: notificationPreferencesUpdated(lang, notificationPreferenceDetails(lang, changes)), metadata: { changedSettings: changes } });
+      }
+      } catch (error) { console.error("[Beta integration] Auxiliary preference metadata unavailable", error); }
       return { success: true };
     }),
 
@@ -284,7 +308,8 @@ export const notificationsRouter = router({
    */
   checkDueTasksOnAppOpen: publicProcedure
     .input(z.object({ householdId: z.number(), memberId: z.number() }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      const actor = await requireActivityActor(ctx, input);
       const db = await getDb();
       if (!db) throw new Error("Database not available");
 

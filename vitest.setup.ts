@@ -1,36 +1,21 @@
-import { beforeAll } from 'vitest';
-import { isSafeTestDatabaseUrl } from './shared/testDatabaseSafety';
+import { beforeAll } from "vitest";
+import { protectTestEnvironment } from "./beta-integration.resources.test-environment";
 
-/**
- * CRITICAL: Prevent tests from accessing production database
- * 
- * This setup file ensures that tests NEVER connect to the production database.
- * Any test that tries to use the database will fail immediately.
- */
+/** The synchronous call is deliberately BEFORE imports of test modules. */
+function protectDatabase() {
+  protectTestEnvironment(process.env, process.env.BETA_INTEGRATION_RESOURCES_TEST_MODE !== "unit");
+}
+protectDatabase();
+// Keep the previous lifecycle guard too, in case a suite changes its environment.
+beforeAll(protectDatabase);
 
-beforeAll(() => {
-  // Override DATABASE_URL to prevent accidental production database access
-  if (process.env.NODE_ENV !== 'test') {
-    throw new Error(
-      'Tests must run with NODE_ENV=test to prevent production database access!'
-    );
+// Technical DOM polyfill: available independently of the database branch.
+if (typeof globalThis.ResizeObserver === "undefined") {
+  class ResizeObserverMock implements ResizeObserver {
+    constructor(_callback: ResizeObserverCallback) {}
+    observe(_target: Element, _options?: ResizeObserverOptions): void {}
+    unobserve(_target: Element): void {}
+    disconnect(): void {}
   }
-
-  const testDatabaseUrl = process.env.TEST_DATABASE_URL;
-
-  if (testDatabaseUrl) {
-    if (!isSafeTestDatabaseUrl(testDatabaseUrl)) {
-      throw new Error(
-        "TEST_DATABASE_URL muss auf eine eindeutig benannte Test- oder CI-Datenbank zeigen."
-      );
-    }
-    process.env.DATABASE_URL = testDatabaseUrl;
-    console.warn("ℹ️  Datenbanktests verwenden die explizit konfigurierte Testdatenbank.");
-    return;
-  }
-
-  // Ohne explizite Testdatenbank bleibt der produktive Datenbankzugriff blockiert.
-  process.env.DATABASE_URL = 'mysql://test:test@localhost:3306/test_db_does_not_exist';
-  console.warn('⚠️  Datenbanktests sind ohne TEST_DATABASE_URL deaktiviert, um Produktivdaten zu schützen.');
-  console.warn('⚠️  Datenbankfreie Unit-Tests können weiterhin sicher ausgeführt werden.');
-});
+  globalThis.ResizeObserver = ResizeObserverMock;
+}

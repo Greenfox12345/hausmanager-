@@ -1,3 +1,6 @@
+import { planInstanceActivity, planTemplateActivity, type PlanInstanceAction } from "../activityTexts";
+import { requireActivityActor } from "../beta-integration.activities.access";
+import { createAdditionalActivityLog } from "../beta-integration.activities.audit";
 /**
  * planTemplates.ts – tRPC-Router für die Plankiste
  *
@@ -32,6 +35,48 @@ async function getLang(householdId: number): Promise<Lang> {
   const hh = await getHouseholdById(householdId);
   const l = hh?.language ?? "de";
   return (["en","es","fr","zh","tr","ar"].includes(l)) ? (l as Lang) : "de";
+}
+
+async function logPlanInstanceActivity(params: { householdId: number; memberId: number; instanceId: number; label: string | null; action: PlanInstanceAction; count?: number; metadata?: Record<string, unknown> }) {
+  try {
+  const lang = await getLang(params.householdId);
+  const label = params.label ?? `#${params.instanceId}`;
+  await createAdditionalActivityLog({
+    householdId: params.householdId,
+    memberId: params.memberId,
+    activityType: "other",
+    action: `plan_instance_${params.action}`,
+    description: planInstanceActivity(lang, label, params.action, params.count),
+    relatedItemId: params.instanceId,
+    metadata: { instanceId: params.instanceId, label, planAction: params.action, count: params.count ?? null, ...params.metadata },
+  });
+  } catch (error) { console.error("[Beta integration] Auxiliary audit metadata unavailable", error); }
+}
+
+async function requireTemplateActor(ctx: Parameters<typeof requireActivityActor>[0], templateId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("DB not available");
+  const [template] = await db.select().from(planTemplates).where(eq(planTemplates.id, templateId)).limit(1);
+  if (!template) throw new Error("Template not found");
+  await requireActivityActor(ctx, { householdId: template.householdId });
+  return template;
+}
+async function requireTemplateItemActor(ctx: Parameters<typeof requireActivityActor>[0], table: typeof planTemplateTaskItems | typeof planTemplateShoppingItems, itemId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("DB not available");
+  const [item] = await db.select({ templateId: table.templateId }).from(table).where(eq(table.id, itemId)).limit(1);
+  if (!item) throw new Error("Template item not found");
+  return requireTemplateActor(ctx, item.templateId);
+}
+async function requireInstanceItemActor(ctx: Parameters<typeof requireActivityActor>[0], table: typeof planInstanceTaskItems | typeof planInstanceShoppingItems, itemId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("DB not available");
+  const [item] = await db.select({ instanceId: table.instanceId }).from(table).where(eq(table.id, itemId)).limit(1);
+  if (!item) throw new Error("Instance item not found");
+  const [instance] = await db.select().from(planTemplateInstances).where(eq(planTemplateInstances.id, item.instanceId)).limit(1);
+  if (!instance) throw new Error("Instance not found");
+  await requireActivityActor(ctx, { householdId: instance.householdId });
+  return instance;
 }
 
 export const planTemplatesRouter = router({
@@ -111,7 +156,8 @@ export const planTemplatesRouter = router({
       type: z.enum(["shopping", "tasks", "project", "mixed"]).default("shopping"),
       tags: z.array(z.string()).optional(),
     }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      await requireActivityActor(ctx, input);
       const db = await getDb();
       if (!db) throw new Error("DB nicht verfügbar");
       const [result] = await db.insert(planTemplates).values({
@@ -132,9 +178,7 @@ export const planTemplatesRouter = router({
         memberId: input.memberId,
         activityType: "other",
         action: "plan_template_created",
-        description: lang === "en"
-          ? `${memberName} created plan template "${input.name}"`
-          : `${memberName} hat die Vorlage „${input.name}" erstellt`,
+        description: planTemplateActivity(lang, input.name, "created"),
         metadata: { templateId, name: input.name },
       });
       return { templateId };
@@ -170,7 +214,8 @@ export const planTemplatesRouter = router({
         order: z.number(),
       })).optional(),
     }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      await requireActivityActor(ctx, input);
       const db = await getDb();
       if (!db) throw new Error("DB nicht verfügbar");
       const updates: Record<string, unknown> = {};
@@ -182,7 +227,19 @@ export const planTemplatesRouter = router({
       if (input.variables !== undefined) updates.variables = input.variables;
       if (input.phases !== undefined) updates.phases = input.phases;
       if (Object.keys(updates).length > 0) {
-        await db.update(planTemplates).set(updates).where(eq(planTemplates.id, input.templateId));
+        const [template] = await db.select().from(planTemplates).where(and(eq(planTemplates.id, input.templateId), eq(planTemplates.householdId, input.householdId))).limit(1);
+        if (!template) throw new Error("Vorlage wurde im Haushalt nicht gefunden");
+        await db.update(planTemplates).set(updates).where(and(eq(planTemplates.id, input.templateId), eq(planTemplates.householdId, input.householdId)));
+        const templateName = input.name ?? template.name;
+        await createAdditionalActivityLog({
+          householdId: input.householdId,
+          memberId: input.memberId,
+          activityType: "other",
+          action: "plan_template_updated",
+          description: planTemplateActivity(await getLang(input.householdId), templateName, "updated"),
+          relatedItemId: input.templateId,
+          metadata: { templateId: input.templateId, previousValues: template, changedFields: Object.keys(updates), newValues: updates },
+        });
       }
       return { success: true };
     }),
@@ -194,12 +251,24 @@ export const planTemplatesRouter = router({
       householdId: z.number(),
       memberId: z.number(),
     }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      await requireActivityActor(ctx, input);
       const db = await getDb();
       if (!db) throw new Error("DB nicht verfügbar");
+      const [template] = await db.select().from(planTemplates).where(and(eq(planTemplates.id, input.templateId), eq(planTemplates.householdId, input.householdId))).limit(1);
+      if (!template) throw new Error("Vorlage wurde im Haushalt nicht gefunden");
       await db.update(planTemplates)
         .set({ isArchived: true })
-        .where(eq(planTemplates.id, input.templateId));
+        .where(and(eq(planTemplates.id, input.templateId), eq(planTemplates.householdId, input.householdId)));
+      await createAdditionalActivityLog({
+        householdId: input.householdId,
+        memberId: input.memberId,
+        activityType: "other",
+        action: "plan_template_archived",
+        description: planTemplateActivity(await getLang(input.householdId), template.name, "archived"),
+        relatedItemId: input.templateId,
+        metadata: { templateId: input.templateId, previousArchived: template.isArchived, isArchived: true, archivedTemplate: template },
+      });
       return { success: true };
     }),
 
@@ -217,7 +286,8 @@ export const planTemplatesRouter = router({
       notes: z.string().optional(),
       sortOrder: z.number().optional(),
     }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      await requireTemplateActor(ctx, input.templateId);
       const db = await getDb();
       if (!db) throw new Error("DB nicht verfügbar");
       // Nächste sortOrder ermitteln
@@ -252,7 +322,8 @@ export const planTemplatesRouter = router({
       notes: z.string().nullable().optional(),
       sortOrder: z.number().optional(),
     }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      await requireTemplateItemActor(ctx, planTemplateShoppingItems, input.itemId);
       const db = await getDb();
       if (!db) throw new Error("DB nicht verfügbar");
       const updates: Record<string, unknown> = {};
@@ -273,7 +344,8 @@ export const planTemplatesRouter = router({
   /** Artikel aus der Vorlage löschen */
   deleteTemplateItem: publicProcedure
     .input(z.object({ itemId: z.number() }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      await requireTemplateItemActor(ctx, planTemplateShoppingItems, input.itemId);
       const db = await getDb();
       if (!db) throw new Error("DB nicht verfügbar");
       await db.delete(planTemplateShoppingItems).where(eq(planTemplateShoppingItems.id, input.itemId));
@@ -397,13 +469,14 @@ export const planTemplatesRouter = router({
       memberId: z.number(),
       label: z.string().optional(), // Optionaler Name, z.B. "Einkauf 14.07."
     }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      await requireActivityActor(ctx, input);
       const db = await getDb();
       if (!db) throw new Error("DB nicht verfügbar");
 
       // Vorlage und Artikel laden
       const [template] = await db.select().from(planTemplates).where(eq(planTemplates.id, input.templateId));
-      if (!template) throw new Error("Vorlage nicht gefunden");
+      if (!template || template.householdId !== input.householdId) throw new Error("Vorlage nicht gefunden");
       const templateItems = await db
         .select()
         .from(planTemplateShoppingItems)
@@ -505,10 +578,8 @@ export const planTemplatesRouter = router({
         memberId: input.memberId,
         activityType: "other",
         action: "plan_instance_started",
-        description: lang === "en"
-          ? `${memberName} started plan "${label}" from template "${template.name}"`
-          : `${memberName} hat den Plan „${label}" aus der Vorlage „${template.name}" gestartet`,
-        metadata: { instanceId, templateId: input.templateId, label },
+        description: planInstanceActivity(lang, label, "started"),
+        metadata: { instanceId, templateId: input.templateId, label, betaDetails: { templateName: template.name, shoppingItemCount: templateItems.length, taskItemCount: templateTaskItems.length } },
       });
 
       return { instanceId, label };
@@ -521,12 +592,16 @@ export const planTemplatesRouter = router({
       householdId: z.number(),
       memberId: z.number(),
     }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      await requireActivityActor(ctx, input);
       const db = await getDb();
       if (!db) throw new Error("DB nicht verfügbar");
+      const [instance] = await db.select().from(planTemplateInstances).where(and(eq(planTemplateInstances.id, input.instanceId), eq(planTemplateInstances.householdId, input.householdId))).limit(1);
+      if (!instance) throw new Error("Planinstanz wurde im Haushalt nicht gefunden");
       await db.update(planTemplateInstances)
         .set({ status: "completed", completedAt: new Date() })
-        .where(eq(planTemplateInstances.id, input.instanceId));
+        .where(and(eq(planTemplateInstances.id, input.instanceId), eq(planTemplateInstances.householdId, input.householdId)));
+      await logPlanInstanceActivity({ householdId: input.householdId, memberId: input.memberId, instanceId: input.instanceId, label: instance.label, action: "completed", metadata: { previousStatus: instance.status, status: "completed", completedAt: new Date().toISOString(), templateId: instance.templateId } });
       return { success: true };
     }),
 
@@ -537,12 +612,16 @@ export const planTemplatesRouter = router({
       householdId: z.number(),
       memberId: z.number(),
     }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      await requireActivityActor(ctx, input);
       const db = await getDb();
       if (!db) throw new Error("DB nicht verfügbar");
+      const [instance] = await db.select().from(planTemplateInstances).where(and(eq(planTemplateInstances.id, input.instanceId), eq(planTemplateInstances.householdId, input.householdId))).limit(1);
+      if (!instance) throw new Error("Planinstanz wurde im Haushalt nicht gefunden");
       await db.update(planTemplateInstances)
         .set({ status: "cancelled" })
-        .where(eq(planTemplateInstances.id, input.instanceId));
+        .where(and(eq(planTemplateInstances.id, input.instanceId), eq(planTemplateInstances.householdId, input.householdId)));
+      await logPlanInstanceActivity({ householdId: input.householdId, memberId: input.memberId, instanceId: input.instanceId, label: instance.label, action: "cancelled", metadata: { previousStatus: instance.status, status: "cancelled", templateId: instance.templateId } });
       return { success: true };
     }),
 
@@ -567,10 +646,17 @@ export const planTemplatesRouter = router({
         notes: z.string().nullable().optional(),
       })),
     }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      await requireActivityActor(ctx, input);
       const db = await getDb();
       if (!db) throw new Error("DB nicht verfügbar");
+      const [instance] = await db.select().from(planTemplateInstances).where(and(eq(planTemplateInstances.id, input.instanceId), eq(planTemplateInstances.householdId, input.householdId))).limit(1);
+      if (!instance) throw new Error("Planinstanz wurde im Haushalt nicht gefunden");
 
+      for (const item of input.items) {
+        const [ownedItem] = await db.select({ id: planInstanceShoppingItems.id }).from(planInstanceShoppingItems).where(and(eq(planInstanceShoppingItems.id, item.instanceItemId), eq(planInstanceShoppingItems.instanceId, input.instanceId))).limit(1);
+        if (!ownedItem) throw new Error("Plan entry belongs to another instance");
+      }
       const createdIds: number[] = [];
       for (const item of input.items) {
         // shoppingItem anlegen
@@ -593,6 +679,9 @@ export const planTemplatesRouter = router({
           .where(eq(planInstanceShoppingItems.id, item.instanceItemId));
       }
 
+      if (createdIds.length > 0) {
+        await logPlanInstanceActivity({ householdId: input.householdId, memberId: input.memberId, instanceId: input.instanceId, label: instance.label, action: "shopping_transferred", count: createdIds.length, metadata: { templateId: instance.templateId, shoppingItemIds: createdIds, instanceItemIds: input.items.map(item => item.instanceItemId) } });
+      }
       return { createdIds, count: createdIds.length };
     }),
 
@@ -602,11 +691,15 @@ export const planTemplatesRouter = router({
       instanceItemId: z.number(),
       shoppingItemId: z.number(),
     }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      const instance = await requireInstanceItemActor(ctx, planInstanceShoppingItems, input.instanceItemId);
       const db = await getDb();
       if (!db) throw new Error("DB nicht verfügbar");
+      const [linkedItem] = await db.select({ linkedId: planInstanceShoppingItems.shoppingItemId }).from(planInstanceShoppingItems).where(and(eq(planInstanceShoppingItems.id, input.instanceItemId), eq(planInstanceShoppingItems.instanceId, instance.id))).limit(1);
+      if (!linkedItem || linkedItem.linkedId !== input.shoppingItemId) throw new Error("Transfer reference belongs to another entry");
+
       // shoppingItem löschen
-      await db.delete(shoppingItems).where(eq(shoppingItems.id, input.shoppingItemId));
+      await db.delete(shoppingItems).where(and(eq(shoppingItems.id, input.shoppingItemId), eq(shoppingItems.householdId, instance.householdId)));
       // Instanz-Artikel zurücksetzen
       await db.update(planInstanceShoppingItems)
         .set({ isTransferred: false, shoppingItemId: null })
@@ -622,7 +715,8 @@ export const planTemplatesRouter = router({
       details: z.string().nullable().optional(),
       notes: z.string().nullable().optional(),
     }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      await requireInstanceItemActor(ctx, planInstanceShoppingItems, input.instanceItemId);
       const db = await getDb();
       if (!db) throw new Error("DB nicht verfügbar");
       const updates: Record<string, unknown> = {};
@@ -643,9 +737,12 @@ export const planTemplatesRouter = router({
       householdId: z.number(),
       memberId: z.number(),
     }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      await requireActivityActor(ctx, input);
       const db = await getDb();
       if (!db) throw new Error("DB nicht verfügbar");
+      const [instance] = await db.select().from(planTemplateInstances).where(and(eq(planTemplateInstances.id, input.instanceId), eq(planTemplateInstances.householdId, input.householdId))).limit(1);
+      if (!instance) throw new Error("Planinstanz wurde im Haushalt nicht gefunden");
 
       const pendingItems = await db
         .select()
@@ -674,6 +771,9 @@ export const planTemplatesRouter = router({
           .where(eq(planInstanceShoppingItems.id, item.id));
       }
 
+      if (createdIds.length > 0) {
+        await logPlanInstanceActivity({ householdId: input.householdId, memberId: input.memberId, instanceId: input.instanceId, label: instance.label, action: "shopping_transferred", count: createdIds.length, metadata: { templateId: instance.templateId, shoppingItemIds: createdIds, instanceItemIds: pendingItems.map(item => item.id) } });
+      }
       return { createdIds, count: createdIds.length };
     }),
 
@@ -710,7 +810,8 @@ export const planTemplatesRouter = router({
       sortOrder: z.number().default(0),
       phaseId: z.string().nullable().optional(),
     }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      await requireTemplateActor(ctx, input.templateId);
       const db = await getDb();
       if (!db) throw new Error("DB nicht verfügbar");
       const [res] = await db.insert(planTemplateTaskItems).values({
@@ -758,7 +859,8 @@ export const planTemplatesRouter = router({
       phaseId: z.string().nullable().optional(),
       sortOrder: z.number().optional(),
     }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      await requireTemplateItemActor(ctx, planTemplateTaskItems, input.itemId);
       const db = await getDb();
       if (!db) throw new Error("DB nicht verfügbar");
       const { itemId, ...fields } = input;
@@ -789,7 +891,8 @@ export const planTemplatesRouter = router({
   /** Aufgaben-Template-Item löschen */
   deleteTemplateTaskItem: publicProcedure
     .input(z.object({ itemId: z.number() }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      await requireTemplateItemActor(ctx, planTemplateTaskItems, input.itemId);
       const db = await getDb();
       if (!db) throw new Error("DB nicht verfügbar");
       await db.delete(planTemplateTaskItems).where(eq(planTemplateTaskItems.id, input.itemId));
@@ -809,7 +912,8 @@ export const planTemplatesRouter = router({
         variableInputNames: z.array(z.string()).optional(),
       })),
     }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      for (const update of input.updates) await requireTemplateItemActor(ctx, planTemplateTaskItems, update.itemId);
       const db = await getDb();
       if (!db) throw new Error("DB nicht verfügbar");
       for (const u of input.updates) {
@@ -837,7 +941,14 @@ export const planTemplatesRouter = router({
       variableName: z.string().min(1),
       taskItemId: z.number().nullable(),
     }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      await requireTemplateActor(ctx, input.templateId);
+      if (input.taskItemId !== null) {
+        const db = await getDb();
+        if (!db) throw new Error("DB not available");
+        const [item] = await db.select({ id: planTemplateTaskItems.id }).from(planTemplateTaskItems).where(and(eq(planTemplateTaskItems.id, input.taskItemId), eq(planTemplateTaskItems.templateId, input.templateId))).limit(1);
+        if (!item) throw new Error("Task belongs to another template");
+      }
       const db = await getDb();
       if (!db) throw new Error("DB nicht verfügbar");
 
@@ -885,11 +996,18 @@ export const planTemplatesRouter = router({
       itemIds: z.array(z.number()),
       startDate: z.date().optional(),
     }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      await requireActivityActor(ctx, input);
       const db = await getDb();
       if (!db) throw new Error("DB nicht verfügbar");
+      const [instance] = await db.select().from(planTemplateInstances).where(and(eq(planTemplateInstances.id, input.instanceId), eq(planTemplateInstances.householdId, input.householdId))).limit(1);
+      if (!instance) throw new Error("Planinstanz wurde im Haushalt nicht gefunden");
       const startDate = input.startDate ?? new Date();
       const createdIds: number[] = [];
+      for (const itemId of input.itemIds) {
+        const [owned] = await db.select({ id: planInstanceTaskItems.id }).from(planInstanceTaskItems).where(and(eq(planInstanceTaskItems.id, itemId), eq(planInstanceTaskItems.instanceId, input.instanceId))).limit(1);
+        if (!owned) throw new Error("Task entry belongs to another instance");
+      }
       for (const itemId of input.itemIds) {
         const [item] = await db.select().from(planInstanceTaskItems)
           .where(and(eq(planInstanceTaskItems.id, itemId), eq(planInstanceTaskItems.instanceId, input.instanceId)));
@@ -922,6 +1040,9 @@ export const planTemplatesRouter = router({
           .set({ isTransferred: true, taskId })
           .where(eq(planInstanceTaskItems.id, itemId));
       }
+      if (createdIds.length > 0) {
+        await logPlanInstanceActivity({ householdId: input.householdId, memberId: input.memberId, instanceId: input.instanceId, label: instance.label, action: "tasks_transferred", count: createdIds.length, metadata: { templateId: instance.templateId, taskIds: createdIds, instanceItemIds: input.itemIds, startDate: startDate.toISOString() } });
+      }
       return { createdIds, count: createdIds.length };
     }),
 
@@ -933,9 +1054,12 @@ export const planTemplatesRouter = router({
       memberId: z.number(),
       startDate: z.date().optional(),
     }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      await requireActivityActor(ctx, input);
       const db = await getDb();
       if (!db) throw new Error("DB nicht verfügbar");
+      const [instance] = await db.select().from(planTemplateInstances).where(and(eq(planTemplateInstances.id, input.instanceId), eq(planTemplateInstances.householdId, input.householdId))).limit(1);
+      if (!instance) throw new Error("Planinstanz wurde im Haushalt nicht gefunden");
       const pending = await db.select().from(planInstanceTaskItems)
         .where(and(
           eq(planInstanceTaskItems.instanceId, input.instanceId),
@@ -972,6 +1096,9 @@ export const planTemplatesRouter = router({
           .set({ isTransferred: true, taskId })
           .where(eq(planInstanceTaskItems.id, item.id));
       }
+      if (createdIds.length > 0) {
+        await logPlanInstanceActivity({ householdId: input.householdId, memberId: input.memberId, instanceId: input.instanceId, label: instance.label, action: "tasks_transferred", count: createdIds.length, metadata: { templateId: instance.templateId, taskIds: createdIds, instanceItemIds: pending.map(item => item.id), startDate: startDate.toISOString() } });
+      }
       return { createdIds, count: createdIds.length };
     }),
 
@@ -981,11 +1108,15 @@ export const planTemplatesRouter = router({
       instanceItemId: z.number(),
       taskId: z.number(),
     }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      const instance = await requireInstanceItemActor(ctx, planInstanceTaskItems, input.instanceItemId);
       const db = await getDb();
       if (!db) throw new Error("DB nicht verfügbar");
+      const [linkedItem] = await db.select({ linkedId: planInstanceTaskItems.taskId }).from(planInstanceTaskItems).where(and(eq(planInstanceTaskItems.id, input.instanceItemId), eq(planInstanceTaskItems.instanceId, instance.id))).limit(1);
+      if (!linkedItem || linkedItem.linkedId !== input.taskId) throw new Error("Transfer reference belongs to another entry");
+
       // Task löschen
-      await db.delete(tasks).where(eq(tasks.id, input.taskId));
+      await db.delete(tasks).where(and(eq(tasks.id, input.taskId), eq(tasks.householdId, instance.householdId)));
       // Instanz-Item zurücksetzen
       await db.update(planInstanceTaskItems)
         .set({ isTransferred: false, taskId: null })

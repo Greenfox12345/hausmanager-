@@ -26,7 +26,11 @@
     },
     "tutorial": "教程",
     "plankiste": "计划箱",
-    "plansack": "计划袋"
+    "plansack": "计划袋",
+    "garden": "菜园管理",
+    "proWarehouse": "专业仓库",
+    "proWarehouseDashboard": "仓库仪表板",
+    "proWarehouseInventory": "仓库管理"
   },
   "actions": {
     "save": "保存",
@@ -229,7 +233,8 @@
     "signInToContinue": "请登录以继续",
     "accessRequiresAuth": "访问此仪表板需要身份验证。继续启动登录流程。",
     "signIn": "登录",
-    "signOut": "退出"
+    "signOut": "退出",
+    "profile": "个人资料"
   },
   "notifications": {
     "title": "通知",
@@ -260,7 +265,8 @@
   "errors": {
     "generic": "错误：",
     "saveFailed": "保存失败",
-    "notLoggedIn": "请登录"
+    "notLoggedIn": "请登录",
+    "notAuthenticated": "请登录并选择你的家庭。"
   },
   "profile": {
     "title": "编辑个人资料",
@@ -296,7 +302,11 @@
     "currentPasswordRequired": "请输入您的当前密码",
     "newPasswordRequired": "请输入新密码",
     "passwordTooShort": "密码必须至少 8 个字符",
-    "passwordMismatch": "密码不匹配"
+    "passwordMismatch": "密码不匹配",
+    "betaSettings": "Beta 设置",
+    "betaDescription": "仅为你自己启用新的仓库、花园和成员统计功能。关闭后，你的数据仍会保留。",
+    "betaUpdated": "Beta 设置已保存",
+    "betaUpdateError": "无法保存 Beta 设置。"
   },
   "cancel": "取消",
   "add": "添加",
@@ -388,5 +398,26 @@
   "close": "关闭",
   "reset": "重置",
   "home": "首页",
-  "login": "登录"
+  "login": "登录",
+  "beta": {
+    "accessRequired": "请在你的个人资料中启用 Beta 设置，以使用此功能。",
+    "loading": "正在加载 Beta 设置……"
+  },
+  "activityDetails": {
+    "title": "活动补充详情",
+    "fields": {
+      "name": "名称",
+      "title": "标题",
+      "details": "详情",
+      "description": "描述",
+      "quantity": "数量",
+      "startDate": "开始日期",
+      "endDate": "结束日期",
+      "status": "状态",
+      "notes": "备注",
+      "borrowStartDate": "借用开始日期",
+      "borrowEndDate": "借用结束日期",
+      "borrowStatus": "借用状态"
+    }
+  }
 }

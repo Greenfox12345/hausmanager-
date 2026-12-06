@@ -1,0 +1,236 @@
+{
+  "actions": {
+    "addPlanting": "Bepflanzung hinzufügen",
+    "archiveBed": "Beet archivieren",
+    "editBed": "Beet bearbeiten",
+    "newBed": "Neues Beet",
+    "newPlant": "Pflanze anlegen",
+    "restoreBed": "Beet wiederherstellen",
+    "seedStarter": "Starterpflanzen anlegen"
+  },
+  "beds": {
+    "description": "Klassische Beete, Hochbeete, Hügelbeete und Permakulturflächen.",
+    "noDimensions": "Maße offen",
+    "plantings": "Bepflanzungen",
+    "plantings_one": "{{count}} Bepflanzung",
+    "plantings_other": "{{count}} Bepflanzungen",
+    "title": "Meine Beete"
+  },
+  "care": {
+    "add": "Aufgabe",
+    "description": "Offene Aufgaben der kommenden 14 Tage.",
+    "dialogTitle": "Pflegeaufgabe anlegen",
+    "due": "Fällig am",
+    "empty": "Aktuell stehen keine Pflegeaufgaben an.",
+    "general": "Allgemeine Gartenpflege",
+    "taskTitle": "Aufgabe",
+    "taskType": "Art der Aufgabe",
+    "title": "Nächste Pflege"
+  },
+  "careTypes": {
+    "fertilize": "Düngen",
+    "harvest": "Ernten",
+    "mulch": "Mulchen",
+    "observe": "Beobachten",
+    "plant": "Pflanzen",
+    "sow": "Aussäen",
+    "water": "Gießen",
+    "weed": "Jäten"
+  },
+  "companion": {
+    "avoid": "Besser getrennt planen",
+    "beneficial": "Günstige Kombination",
+    "neutral": "Eigene Beobachtung",
+    "none": "Für diese Kombination liegen noch keine eigenen Hinweise vor.",
+    "title": "Mischkultur-Hinweise"
+  },
+  "dialogs": {
+    "bed": {
+      "description": "Beschreibe den Standort und die Grundstruktur deines Beets.",
+      "editTitle": "Beet bearbeiten",
+      "title": "Beet anlegen"
+    },
+    "plant": {
+      "title": "Eigene Pflanze anlegen"
+    },
+    "planting": {
+      "description": "Wähle die Pflanze und ihre Angaben. Nach dem Anlegen platzierst du sie direkt im Beetplan.",
+      "title": "Bepflanzung planen"
+    }
+  },
+  "empty": {
+    "description": "Lege dein erstes Beet an und plane Bepflanzungen Schritt für Schritt.",
+    "title": "Dein Garten kann wachsen"
+  },
+  "encyclopedia": {
+    "addCompanion": "Mischkultur ergänzen",
+    "addDetails": "Ergänze Profilangaben für eine bessere Planung.",
+    "addPhoto": "Foto hinzufügen",
+    "allSun": "Alle Lichtansprüche",
+    "allTypes": "Alle Pflanzentypen",
+    "averageDefaults": "mittlere Standardwerte",
+    "botanicalFamily": "Botanische Familie",
+    "categoryVaries": "Die Fachwerte werden in den Unterkategorien gepflegt, weil sie unterschiedlich sein können.",
+    "chooseCompanion": "Pflanze wählen",
+    "companions": "Mischkultur",
+    "createTitle": "Pflanzenprofil anlegen",
+    "days": "Tage",
+    "description": "Durchsuche und pflege Pflanzenprofile für deine Gartenplanung.",
+    "editTitle": "Pflanzenprofil bearbeiten",
+    "editorDescription": "Erfasse Standort, Reifezeit und Saisonfenster für diese Pflanze.",
+    "emptyDescription": "Passe die Suche an oder lege ein eigenes Pflanzenprofil an.",
+    "emptyTitle": "Keine Pflanzen gefunden",
+    "harvest": "Ernte",
+    "harvestMonths": "Erntemonate",
+    "maturity": "Reifezeit",
+    "maturityEndDays": "Tage bis letzte Ernte",
+    "maturityStartDays": "Tage bis erste Ernte",
+    "minimumArea": "Mindestfläche",
+    "minimumHeight": "Mindesthöhe",
+    "newProfile": "Profil anlegen",
+    "newSubcategory": "Unterkategorie anlegen",
+    "noCompanions": "Für dieses Profil sind noch keine Mischkulturhinweise hinterlegt.",
+    "noFamily": "Pflanzenfamilie offen",
+    "noParent": "Keine Oberkategorie",
+    "parentCategory": "Oberkategorie",
+    "planting": "Pflanzung",
+    "plantingMonths": "Pflanzmonate",
+    "preferredSun": "Lichtanspruch",
+    "profileDescription": "Standortansprüche, Reifezeit und Mischkultur auf einen Blick.",
+    "profileText": "Profilbeschreibung",
+    "search": "Pflanzen suchen",
+    "soilRequirements": "Bodenansprüche",
+    "sowing": "Aussaat",
+    "sowingMonths": "Aussaatmonate",
+    "subcategories": "Unterkategorien ({{count}})",
+    "title": "Pflanzenenzyklopädie",
+    "waterNeeds": "Wasserbedarf"
+  },
+  "filters": {
+    "active": "Aktive Beete",
+    "allStatus": "Alle Status",
+    "allSun": "Alle Lichtlagen",
+    "allTypes": "Alle Beettypen",
+    "archived": "Archivierte Beete",
+    "empty": "Keine Beete entsprechen den gewählten Filtern.",
+    "location": "Standort filtern"
+  },
+  "form": {
+    "careNotes": "Pflegehinweise",
+    "choosePlant": "Pflanze wählen",
+    "displayName": "Anzeigename",
+    "fieldSection": "Feldabschnitt",
+    "firstHarvestDays": "Tage bis erste Ernte",
+    "footprint": "Fläche & Position",
+    "footprintHeight": "Tiefe (cm)",
+    "footprintKind": "Darstellung",
+    "footprintWidth": "Breite (cm)",
+    "harvestDate": "Voraussichtliche Ernte",
+    "harvestPreview": "Automatisch berechnet",
+    "harvestWindow": "Erntefenster",
+    "height": "Höhe (cm)",
+    "herbArea": "Kräuterfläche",
+    "lastHarvestDays": "Tage bis letzte Ernte",
+    "length": "Länge (cm)",
+    "lengthSpacing": "Abstand in der Reihe (cm)",
+    "location": "Standort",
+    "name": "Name",
+    "notes": "Notizen",
+    "permaculture": "Permakultur-Hinweise",
+    "plannedDate": "Geplant am",
+    "plant": "Pflanze",
+    "plantType": "Pflanzentyp",
+    "plantedDate": "Gepflanzt am",
+    "positionX": "Position X (cm)",
+    "positionY": "Position Y (cm)",
+    "quantity": "Anzahl",
+    "rowSpacing": "Reihenabstand (cm)",
+    "singlePlant": "Einzelpflanze",
+    "soil": "Boden & Aufbau",
+    "spacing": "Pflanzabstand (cm)",
+    "status": "Status",
+    "sun": "Sonneneinstrahlung",
+    "type": "Beettyp",
+    "width": "Breite (cm)"
+  },
+  "permaculture": {
+    "description": "Plane vielfältig, beobachte deinen Standort und passe Hinweise an deine eigenen Erfahrungen an.",
+    "notes": "Eigene Permakultur-Hinweise",
+    "title": "Permakultur mit Augenmaß"
+  },
+  "plan": {
+    "actualArea": "Fläche",
+    "analysisMode": "Analysemodus",
+    "area": "Kräuterfläche",
+    "canvasTitle": "Visueller Beetplan",
+    "confirmDelete": "Bepflanzung löschen",
+    "confirmDeleteDescription": "Die Bepflanzung wird dauerhaft aus diesem Beet entfernt.",
+    "confirmDeleteTitle": "Bepflanzung löschen?",
+    "confirmRevert": "Als geplant markieren",
+    "confirmRevertDescription": "Die Pflanze wird wieder als geplant markiert und kann danach im Beet neu positioniert werden.",
+    "confirmRevertTitle": "Bepflanzung zurücksetzen?",
+    "coordinates": "Koordinate",
+    "empty": "Noch keine Pflanzen geplant. Füge eine Bepflanzung hinzu.",
+    "fixedPosition": "Gepflanzte Pflanzen sind im Beet fest positioniert.",
+    "harvest": "Ernte",
+    "minimumArea": "Mindestfläche",
+    "noDimensions": "Trage Länge und Breite des Beets ein, um den maßstabsbezogenen Plan zu nutzen.",
+    "positionAfterAdding": "Die Position kannst du anschließend direkt im Beetplan festlegen.",
+    "quantity_one": "{{count}} Pflanze",
+    "quantity_other": "{{count}} Pflanzen",
+    "resizeHandle": "Fläche anpassen",
+    "resizeHint": "Ecken ziehen, um die Fläche anzupassen.",
+    "size": "Größe",
+    "title": "Bepflanzungsplan",
+    "rotate45": "Um 45° drehen"
+  },
+  "plantTypes": {
+    "flower": "Blume",
+    "fruit": "Obst",
+    "green_manure": "Gründüngung",
+    "herb": "Kraut",
+    "other": "Sonstiges",
+    "vegetable": "Gemüse"
+  },
+  "season": {
+    "description": "Aussaat, Pflanzung und Ernte passend zum ausgewählten Monat.",
+    "empty": "Für diesen Monat sind mit den hinterlegten Pflanzen keine Saisonhinweise vorhanden.",
+    "title": "Saisonkalender"
+  },
+  "status": {
+    "harvested": "Geerntet",
+    "planned": "Geplant",
+    "planted": "Gepflanzt",
+    "removed": "Entfernt",
+    "sown": "Ausgesät"
+  },
+  "subtitle": "Beete, Bepflanzungen und Pflege übersichtlich planen.",
+  "sun": {
+    "flexible": "Anpassungsfähig",
+    "full_sun": "Vollsonne",
+    "partial_sun": "Halbschatten",
+    "shade": "Schatten"
+  },
+  "title": "Beetverwaltung",
+  "toasts": {
+    "bedCreated": "Beet wurde angelegt.",
+    "bedUpdated": "Beet wurde aktualisiert.",
+    "careAdded": "Pflegeaufgabe wurde angelegt.",
+    "inputReset": "Eingabe zurückgesetzt",
+    "plantCreated": "Pflanze wurde angelegt.",
+    "plantingAdded": "Bepflanzung wurde geplant.",
+    "plantingDeleted": "Bepflanzung wurde gelöscht.",
+    "starterSeeded": "Starterpflanzen und Mischkultur-Hinweise sind bereit."
+  },
+  "types": {
+    "ground": "Klassisches Beet",
+    "hugelkultur": "Hügelbeet",
+    "permaculture": "Permakultur-Beet",
+    "raised": "Hochbeet"
+  },
+  "water": {
+    "high": "Hoher Wasserbedarf",
+    "low": "Wenig Wasser",
+    "medium": "Mittlerer Wasserbedarf"
+  }
+}

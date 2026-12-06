@@ -44,8 +44,10 @@ import {
   type InsertTaskRotationOccurrenceNote
 } from "../drizzle/schema";
 import { ENV } from './_core/env';
-import { getTransactionConnection } from "./dbTransactionContext";
+import { getTransactionConnection, runWithTransactionConnection } from "./dbTransactionContext";
 import { mergeShoppingDetails } from "../shared/shoppingDetails";
+import { reduceActivityForBeta, WAREHOUSE_ACTIVITY_ENTITIES, GARDEN_ACTIVITY_ENTITIES } from "../shared/betaActivityVisibility";
+import { quantityToMilli, milliToQuantity, reconcileRegularInventoryQuantity } from "./lib/inventoryQuantity";
 
 
 /**
@@ -94,6 +96,8 @@ let _db: ReturnType<typeof drizzle> | null = null;;
 export async function getDb() {
   const transaction = getTransactionConnection();
   if (transaction) return transaction;
+  // Datenbankfreie Tests dürfen auch vor setup/beforeAll niemals die echte DB öffnen.
+  if (process.env.NODE_ENV === "test" && !process.env.TEST_DATABASE_URL) return null;
   if (!_db && process.env.DATABASE_URL) {
     try {
       _db = drizzle(process.env.DATABASE_URL);
@@ -163,13 +167,40 @@ export async function upsertUser(user: Partial<InsertUser> & { openId: string })
       updateSet.lastSignedIn = new Date();
     }
 
-    await db.insert(users).values(values).onDuplicateKeyUpdate({
-      set: updateSet,
-    });
+    // Explicit legacy columns keep normal OAuth upsert functional before the Beta migration.
+    // In particular, login never overwrites an existing personal preference.
+    const insertValues = { ...values, loginMethod: values.loginMethod === undefined ? "email" : values.loginMethod };
+    const parameter = (key: string, value: unknown) => {
+      const column = legacyUserColumns[key as keyof typeof legacyUserColumns];
+      return sql`${value === null ? null : column.mapToDriverValue(value as never)}`;
+    };
+    const entries = Object.entries(insertValues).filter(([, value]) => value !== undefined);
+    await db.execute(sql`INSERT INTO users (${sql.join(entries.map(([key]) => sql.identifier(key)), sql`, `)})
+      VALUES (${sql.join(entries.map(([key, value]) => parameter(key, value)), sql`, `)})
+      ON DUPLICATE KEY UPDATE ${sql.join(Object.entries(updateSet).map(([key, value]) => sql`${sql.identifier(key)} = ${parameter(key, value)}`), sql`, `)}`);
   } catch (error) {
     console.error("[Database] Failed to upsert user:", error);
     throw error;
   }
+}
+
+/** Existing auth/profile fields only: never select unapplied personal Beta storage implicitly. */
+export const legacyUserColumns = {
+  id: users.id, openId: users.openId, name: users.name, email: users.email,
+  passwordHash: users.passwordHash, profileImageUrl: users.profileImageUrl,
+  loginMethod: users.loginMethod, role: users.role, createdAt: users.createdAt,
+  updatedAt: users.updatedAt, lastSignedIn: users.lastSignedIn,
+};
+
+/** One canonical, fresh personal preference path. Errors never grant access. */
+export async function getUserBetaEnabled(userId: number, options: { forUpdate?: boolean } = {}): Promise<boolean> {
+  if (!Number.isSafeInteger(userId) || userId <= 0) return false;
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const query = db.select({ betaEnabled: users.betaEnabled }).from(users)
+    .where(eq(users.id, userId)).limit(1);
+  const [user] = options.forUpdate ? await query.for("update") : await query;
+  return user?.betaEnabled === true;
 }
 
 export async function getUserByOpenId(openId: string) {
@@ -179,7 +210,7 @@ export async function getUserByOpenId(openId: string) {
     return undefined;
   }
 
-  const result = await db.select().from(users).where(eq(users.openId, openId)).limit(1);
+  const result = await db.select(legacyUserColumns).from(users).where(eq(users.openId, openId)).limit(1);
 
   return result.length > 0 ? result[0] : undefined;
 }
@@ -191,7 +222,7 @@ export async function getUserById(id: number) {
     return undefined;
   }
 
-  const result = await db.select().from(users).where(eq(users.id, id)).limit(1);
+  const result = await db.select(legacyUserColumns).from(users).where(eq(users.id, id)).limit(1);
 
   return result.length > 0 ? result[0] : undefined;
 }
@@ -263,6 +294,51 @@ export async function getHouseholdMembers(householdId: number): Promise<Househol
   return db.select().from(householdMembers)
     .where(eq(householdMembers.householdId, householdId))
     .orderBy(householdMembers.memberName);
+}
+
+export function summarizeMemberStatistics(
+  members: Array<{ id: number; memberName: string; photoUrl: string | null }>,
+  completedTasks: Array<{ completedBy: number | null }>,
+  activities: Array<{ memberId: number | null; createdAt: Date }>
+) {
+  return members.map((member) => {
+    const memberActivities = activities.filter((activity) => activity.memberId === member.id);
+    return {
+      memberId: member.id,
+      memberName: member.memberName,
+      photoUrl: member.photoUrl,
+      completedTaskCount: completedTasks.filter((task) => task.completedBy === member.id).length,
+      activityCount: memberActivities.length,
+      lastActivityAt: memberActivities.reduce<Date | null>((latest, activity) =>
+        Number.isFinite(activity.createdAt.getTime()) && (!latest || activity.createdAt > latest) ? activity.createdAt : latest, null),
+    };
+  });
+}
+
+export async function getMemberStatistics(householdId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  const [members, completedTasks, activities] = await Promise.all([
+    db.select({ id: householdMembers.id, memberName: householdMembers.memberName, photoUrl: householdMembers.photoUrl })
+      .from(householdMembers)
+      .where(eq(householdMembers.householdId, householdId))
+      .orderBy(householdMembers.memberName),
+    db.select({ completedBy: tasks.completedBy })
+      .from(tasks)
+      .where(and(eq(tasks.householdId, householdId), eq(tasks.isCompleted, true))),
+    db.select({ memberId: activityHistory.memberId, createdAt: activityHistory.createdAt })
+      .from(activityHistory)
+      .where(eq(activityHistory.householdId, householdId))
+      .orderBy(desc(activityHistory.createdAt)),
+  ]);
+
+  return summarizeMemberStatistics(
+    members,
+    completedTasks,
+    activities
+      .filter((activity): activity is { memberId: number; createdAt: Date } => activity.memberId !== null)
+  );
 }
 
 export async function getHouseholdMemberByName(householdId: number, memberName: string): Promise<HouseholdMember | undefined> {
@@ -782,7 +858,22 @@ export async function createActivityLog(data: {
   return Number(result[0].insertId);
 }
 
-export async function getActivityHistory(householdId: number, limit: number = 30, offset: number = 0, activityTypeFilter?: string) {
+/** Shared SQL half of the pure classifier: filter BEFORE total/pagination/new counts. */
+export function betaActivityVisibilityCondition(verifiedBetaEnabled: boolean) {
+  if (verifiedBetaEnabled === true) return sql`1 = 1`;
+  return sql`NOT COALESCE((
+    LEFT(${activityHistory.action}, 10) = 'warehouse_'
+    OR LEFT(${activityHistory.action}, 7) = 'garden_'
+    OR (JSON_UNQUOTE(JSON_EXTRACT(${activityHistory.metadata}, '$.betaIntegration.version')) = '1'
+      AND JSON_UNQUOTE(JSON_EXTRACT(${activityHistory.metadata}, '$.betaIntegration.feature')) IN ('warehouse', 'garden', 'activity-details'))
+    OR (${activityHistory.activityType} = 'inventory'
+      AND JSON_UNQUOTE(JSON_EXTRACT(${activityHistory.metadata}, '$.entity')) IN (${sql.join(WAREHOUSE_ACTIVITY_ENTITIES.map(entity => sql`${entity}`), sql`, `)}))
+    OR (${activityHistory.activityType} = 'other'
+      AND JSON_UNQUOTE(JSON_EXTRACT(${activityHistory.metadata}, '$.entity')) IN (${sql.join(GARDEN_ACTIVITY_ENTITIES.map(entity => sql`${entity}`), sql`, `)}))
+  ), false)`;
+}
+
+export async function getActivityHistory(householdId: number, limit: number = 30, offset: number = 0, activityTypeFilter?: string, verifiedBetaEnabled: boolean = false) {
   const db = await getDb();
   if (!db) return { activities: [], total: 0 };
 
@@ -810,6 +901,8 @@ export async function getActivityHistory(householdId: number, limit: number = 30
     whereCondition = eq(activityHistory.householdId, householdId);
   }
 
+  whereCondition = and(whereCondition, betaActivityVisibilityCondition(verifiedBetaEnabled));
+
   // Get total count
   const countResult = await db.select({ count: sql<number>`count(*)` }).from(activityHistory)
     .where(whereCondition);
@@ -824,7 +917,8 @@ export async function getActivityHistory(householdId: number, limit: number = 30
 
   // Enrich activities with task details
   const enrichedActivities = await Promise.all(
-    activities.map(async (activity) => {
+    activities.map(async (storedActivity) => {
+      const activity = reduceActivityForBeta(storedActivity, verifiedBetaEnabled)!;
       // For task activities with relatedItemId, fetch task details
       if (activity.activityType === 'task' && activity.relatedItemId) {
         const taskResult = await db.select().from(tasks)
@@ -900,7 +994,7 @@ export async function getActivityHistory(householdId: number, limit: number = 30
   return { activities: enrichedActivities, total };
 }
 
-export async function getActivityHistoryByTaskId(taskId: number, householdId: number) {
+export async function getActivityHistoryByTaskId(taskId: number, householdId: number, verifiedBetaEnabled: boolean = false) {
   const db = await getDb();
   if (!db) return [];
 
@@ -910,18 +1004,22 @@ export async function getActivityHistoryByTaskId(taskId: number, householdId: nu
       and(
         eq(activityHistory.householdId, householdId),
         eq(activityHistory.relatedItemId, taskId),
-        eq(activityHistory.activityType, 'task')
+        eq(activityHistory.activityType, 'task'),
+        betaActivityVisibilityCondition(verifiedBetaEnabled)
       )
     )
     .orderBy(desc(activityHistory.createdAt));
 
   // Parse JSON fields (photoUrls, fileUrls, metadata) if they are strings
-  return activities.map(activity => ({
+  return activities.map(storedActivity => {
+    const activity = reduceActivityForBeta(storedActivity, verifiedBetaEnabled)!;
+    return ({
     ...activity,
     photoUrls: typeof activity.photoUrls === 'string' ? JSON.parse(activity.photoUrls) : activity.photoUrls,
     fileUrls: typeof activity.fileUrls === 'string' ? JSON.parse(activity.fileUrls) : activity.fileUrls,
     metadata: typeof activity.metadata === 'string' ? JSON.parse(activity.metadata) : activity.metadata,
-  }));
+    });
+  });
 }
 
 // Admin function to delete household and all related data
@@ -1075,7 +1173,7 @@ export async function addInventoryItem(data: {
   if (data.details) {
     insertData.details = data.details;
   }
-  if (data.quantity !== undefined) insertData.quantity = data.quantity;
+  if (data.quantity !== undefined) insertData.quantity = data.quantity === null ? null : milliToQuantity(quantityToMilli(data.quantity));
   if (data.unitId !== undefined) insertData.unitId = data.unitId;
 
   const [newItem] = await db.insert(inventoryItems).values(insertData);
@@ -1097,6 +1195,8 @@ export async function addInventoryItem(data: {
 
 export async function updateInventoryItem(data: {
   itemId: number;
+  householdId: number;
+  memberId: number;
   name?: string;
   details?: string;
   categoryId?: number;
@@ -1109,28 +1209,31 @@ export async function updateInventoryItem(data: {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
 
+  const write = async (tx: NonNullable<Awaited<ReturnType<typeof getDb>>>) => {
   const updateData: any = {};
   if (data.name !== undefined) updateData.name = data.name;
   if (data.details !== undefined) updateData.details = data.details;
   if (data.categoryId !== undefined) updateData.categoryId = data.categoryId;
   if (data.photoUrls !== undefined) updateData.photoUrls = data.photoUrls;
   if (data.ownershipType !== undefined) updateData.ownershipType = data.ownershipType;
-  if (data.quantity !== undefined) updateData.quantity = data.quantity;
+  const reconciliation = data.quantity !== undefined
+    ? await reconcileRegularInventoryQuantity(tx, { householdId: data.householdId, inventoryItemId: data.itemId, actorMemberId: data.memberId, quantity: data.quantity })
+    : undefined;
   if (data.unitId !== undefined) updateData.unitId = data.unitId;
 
-  await db.update(inventoryItems)
+  if (Object.keys(updateData).length) await tx.update(inventoryItems)
     .set(updateData)
-    .where(eq(inventoryItems.id, data.itemId));
+    .where(and(eq(inventoryItems.id, data.itemId), eq(inventoryItems.householdId, data.householdId)));
 
   // Update owners if provided
   if (data.ownerIds !== undefined) {
     // Delete existing owners
-    await db.delete(inventoryOwnership).where(eq(inventoryOwnership.inventoryItemId, data.itemId));
+    await tx.delete(inventoryOwnership).where(eq(inventoryOwnership.inventoryItemId, data.itemId));
 
     // Add new owners if personal ownership
     if (data.ownershipType === 'personal' && data.ownerIds.length > 0) {
       await Promise.all(data.ownerIds.map(ownerId =>
-        db.insert(inventoryOwnership).values({
+        tx.insert(inventoryOwnership).values({
           inventoryItemId: data.itemId,
           memberId: ownerId,
         })
@@ -1138,7 +1241,13 @@ export async function updateInventoryItem(data: {
     }
   }
 
-  return { success: true };
+  return { success: true, ...(reconciliation ? { quantityReconciliation: reconciliation } : {}) };
+  };
+  if (getTransactionConnection()) return write(db);
+  return db.transaction(async tx => {
+    const connection = tx as unknown as NonNullable<Awaited<ReturnType<typeof getDb>>>;
+    return runWithTransactionConnection(connection, () => write(connection), []);
+  });
 }
 
 export async function deleteInventoryItem(itemId: number) {

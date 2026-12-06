@@ -1,3 +1,5 @@
+import { createAdditionalActivityLog } from "../beta-integration.activities.audit";
+import { requireActivityActor } from "../beta-integration.activities.access";
 import { z } from "zod";
 import { publicProcedure, router } from "../_core/trpc";
 import { borrowRequests, inventoryItems, borrowQuantityReturns, householdMembers } from "../../drizzle/schema";
@@ -432,11 +434,39 @@ export const borrowRouter = router({
   // Mark item as picked up (borrowed)
   markBorrowed: publicProcedure
     .input(z.object({ requestId: z.number() }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      const request = await getBorrowRequestById(input.requestId);
+      if (!request) throw new Error("Ausleih-Anfrage nicht gefunden");
+      if (request.status !== "approved") throw new Error("Nur genehmigte Ausleihen können als abgeholt markiert werden");
+      const actor = await requireActivityActor(ctx, { householdId: request.borrowerHouseholdId, memberId: request.borrowerMemberId ?? undefined });
+      const item = await getInventoryItemById(request.inventoryItemId);
+      if (!item) throw new Error("Gegenstand nicht gefunden");
       await updateBorrowRequestStatus({
         requestId: input.requestId,
         status: "active",
         borrowedAt: new Date(),
+      });
+
+      const borrower = actor;
+      const borrowerName = borrower?.memberName ?? `#${request.borrowerMemberId!}`;
+      const language = await getBorrowLang(request.borrowerHouseholdId);
+      await createAdditionalActivityLog({
+        householdId: request.borrowerHouseholdId,
+        memberId: actor.id,
+        activityType: "borrow",
+        action: "borrow_picked_up",
+        description: borrowPickedUp(language, borrowerName, item.name),
+        metadata: {
+          itemId: request.inventoryItemId,
+          itemName: item.name,
+          requestId: input.requestId,
+          previousStatus: request.status,
+          status: "active",
+          startDate: request.startDate.toISOString(),
+          endDate: request.endDate.toISOString(),
+          borrowerMemberId: actor.id,
+          borrowerName,
+        },
       });
 
       return { success: true };
@@ -829,12 +859,16 @@ export const borrowRouter = router({
         conditionReport: z.string().optional(),
       })
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
       const request = await getBorrowRequestById(input.requestId);
       if (!request) {
         throw new Error("Request not found");
       }
 
+      const actor = await requireActivityActor(ctx, { householdId: request.borrowerHouseholdId, memberId: input.returnerId });
+      if (request.status !== "active") throw new Error("Only an active loan can be returned");
+      const item = await getInventoryItemById(request.inventoryItemId);
+      if (!item) throw new Error("Item not found");
       // Get guidelines to validate checklist and photos
       const guidelines = await getBorrowGuidelineByItemId(request.inventoryItemId);
 
@@ -880,20 +914,19 @@ export const borrowRouter = router({
       });
 
       // Get item details for activity log
-      const item = await getInventoryItemById(request.inventoryItemId);
-
       // Create activity log (multilingual)
       const ownerReturnLang = await getBorrowLang(request.borrowerHouseholdId);
-      const ownerReturnMemberObj = await getHouseholdMemberById(request.borrowerMemberId!);
-      const ownerReturnMemberName = ownerReturnMemberObj?.memberName ?? `#${request.borrowerMemberId!}`;
+      const returnerMemberObj = actor;
+      const returnerMemberName = returnerMemberObj?.memberName ?? `#${input.returnerId}`;
       await createActivityLog({
         householdId: request.borrowerHouseholdId,
-        memberId: request.borrowerMemberId!,
+        memberId: input.returnerId,
         activityType: "borrow",
         action: "borrow_returned",
-        description: borrowReturned(ownerReturnLang, item?.name ?? "?", ownerReturnMemberName),
+        description: borrowReturned(ownerReturnLang, item?.name ?? "?", returnerMemberName),
         metadata: {
           itemId: request.inventoryItemId,
+          betaDetails: { itemName: item?.name ?? null, previousStatus: request.status, status: "completed", startDate: request.startDate.toISOString(), endDate: request.endDate.toISOString(), returnedByMemberId: actor.id, returnedByName: actor.memberName, completedChecklist: input.checklistCompleted, photoCount: input.photos.length },
           requestId: input.requestId,
           conditionReport: input.conditionReport,
         },

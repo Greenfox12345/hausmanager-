@@ -27,7 +27,11 @@
     },
     "tutorial": "Tutorial",
     "plankiste": "Caja de planes",
-    "plansack": "Bolsa de planes"
+    "plansack": "Bolsa de planes",
+    "garden": "Huertos",
+    "proWarehouse": "Almacén profesional",
+    "proWarehouseDashboard": "Panel de almacén",
+    "proWarehouseInventory": "Gestión de almacén"
   },
   "actions": {
     "save": "Guardar",
@@ -310,7 +314,8 @@
     "signInToContinue": "Inicia sesión para continuar",
     "accessRequiresAuth": "El acceso a este panel requiere autenticación. Continúe para iniciar el flujo de inicio de sesión.",
     "signIn": "Iniciar sesión",
-    "signOut": "Cerrar sesión"
+    "signOut": "Cerrar sesión",
+    "profile": "Perfil personal"
   },
   "notifications": {
     "title": "Notificaciones",
@@ -341,7 +346,8 @@
   "errors": {
     "generic": "Error: ",
     "saveFailed": "Error al guardar",
-    "notLoggedIn": "Por favor, inicie sesión"
+    "notLoggedIn": "Por favor, inicie sesión",
+    "notAuthenticated": "Inicia sesión y selecciona tu hogar."
   },
   "profile": {
     "title": "Editar perfil",
@@ -377,7 +383,11 @@
     "currentPasswordRequired": "Por favor, introduzca su contraseña actual",
     "newPasswordRequired": "Por favor, introduzca una nueva contraseña",
     "passwordTooShort": "La contraseña debe tener al menos 8 caracteres",
-    "passwordMismatch": "Las contraseñas no coinciden"
+    "passwordMismatch": "Las contraseñas no coinciden",
+    "betaSettings": "Ajustes beta",
+    "betaDescription": "Activa las nuevas funciones de almacén, jardín y estadísticas de miembros solo para ti. Al desactivarlas, tus datos se conservan.",
+    "betaUpdated": "Ajustes beta guardados",
+    "betaUpdateError": "No se pudieron guardar los ajustes beta."
   },
   "cancel": "Cancelar",
   "add": "Agregar",
@@ -555,5 +565,26 @@
   "close": "Cerrar",
   "reset": "Restablecer",
   "home": "Inicio",
-  "login": "Iniciar sesión"
+  "login": "Iniciar sesión",
+  "beta": {
+    "accessRequired": "Activa los ajustes beta en tu perfil personal para usar esta función.",
+    "loading": "Cargando los ajustes beta…"
+  },
+  "activityDetails": {
+    "title": "Detalles adicionales de la actividad",
+    "fields": {
+      "name": "Nombre",
+      "title": "Título",
+      "details": "Detalles",
+      "description": "Descripción",
+      "quantity": "Cantidad",
+      "startDate": "Fecha de inicio",
+      "endDate": "Fecha de fin",
+      "status": "Estado",
+      "notes": "Notas",
+      "borrowStartDate": "Inicio del préstamo",
+      "borrowEndDate": "Fin del préstamo",
+      "borrowStatus": "Estado del préstamo"
+    }
+  }
 }

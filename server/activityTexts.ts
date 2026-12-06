@@ -823,3 +823,446 @@ export function taskRestored(lang: Lang, taskName: string, dateStr?: string): st
     `تمت استعادة مهمة "${taskName}"${date}`
   );
 }
+
+// Additive Copy integration: existing regular activity texts above are preserved.
+export function shoppingItemCompletionChanged(lang: Lang, itemName: string, isCompleted: boolean): string {
+  return t(lang,
+    isCompleted ? `Artikel „${itemName}" als eingekauft markiert` : `Artikel „${itemName}" wieder auf die Einkaufsliste gesetzt`,
+    isCompleted ? `Item "${itemName}" marked as purchased` : `Item "${itemName}" returned to the shopping list`,
+    isCompleted ? `Artículo "${itemName}" marcado como comprado` : `Artículo "${itemName}" devuelto a la lista de compras`,
+    isCompleted ? `Article « ${itemName} » marqué comme acheté` : `Article « ${itemName} » remis sur la liste de courses`,
+    isCompleted ? `已将商品“${itemName}”标记为已购买` : `已将商品“${itemName}”重新放入购物清单`,
+    isCompleted ? `"${itemName}" ürünü satın alındı olarak işaretlendi` : `"${itemName}" ürünü alışveriş listesine geri eklendi`,
+    isCompleted ? `تم وضع علامة "تم الشراء" على العنصر "${itemName}"` : `تمت إعادة العنصر "${itemName}" إلى قائمة التسوق`
+  );
+}
+
+export function rotationScheduleUpdated(lang: Lang, taskName: string, entryCount: number): string {
+  return t(lang,
+    `Rotationsplan für Aufgabe „${taskName}" aktualisiert (${entryCount} Termine)`,
+    `Rotation schedule for task "${taskName}" updated (${entryCount} entries)`,
+    `Plan de rotación de la tarea "${taskName}" actualizado (${entryCount} citas)`,
+    `Planning de rotation de la tâche « ${taskName} » mis à jour (${entryCount} occurrences)`,
+    `任务“${taskName}”的轮换计划已更新（${entryCount}个安排）`,
+    `"${taskName}" görevinin rotasyon planı güncellendi (${entryCount} kayıt)`,
+    `تم تحديث خطة التناوب للمهمة "${taskName}" (${entryCount} مواعيد)`
+  );
+}
+
+export type RotationOccurrenceChange =
+  | "added"
+  | "removed"
+  | "skipped"
+  | "restored"
+  | "moved_up"
+  | "moved_down"
+  | "note_updated";
+
+/** Beschreibt eine einzelne Änderung eines Rotations-Termins im gemeinsamen Verlauf. */
+export function rotationOccurrenceChanged(
+  lang: Lang,
+  taskName: string,
+  occurrenceNumber: number,
+  occurrenceLabel: string,
+  change: RotationOccurrenceChange,
+): string {
+  const changeText = {
+    added: t(lang, "hinzugefügt", "added", "añadido", "ajoutée", "已添加", "eklendi", "تمت إضافته"),
+    removed: t(lang, "entfernt", "removed", "eliminado", "supprimée", "已移除", "kaldırıldı", "تمت إزالته"),
+    skipped: t(lang, "übersprungen", "skipped", "omitido", "ignorée", "已跳过", "atlandı", "تم تخطيه"),
+    restored: t(lang, "wiederhergestellt", "restored", "restaurado", "rétablie", "已恢复", "geri yüklendi", "تمت استعادته"),
+    moved_up: t(lang, "nach vorne verschoben", "moved earlier", "movido antes", "avancée", "已提前", "öne taşındı", "تم تقديمه"),
+    moved_down: t(lang, "nach hinten verschoben", "moved later", "movido después", "reportée", "已推迟", "ertelendi", "تم تأجيله"),
+    note_updated: t(lang, "Notiz aktualisiert", "note updated", "nota actualizada", "note mise à jour", "备注已更新", "not güncellendi", "تم تحديث الملاحظة"),
+  }[change];
+
+  return t(lang,
+    `Rotations-Termin ${occurrenceLabel} (Nr. ${occurrenceNumber}) für Aufgabe „${taskName}" ${changeText}`,
+    `Rotation occurrence ${occurrenceLabel} (no. ${occurrenceNumber}) for task "${taskName}" ${changeText}`,
+    `Cita de rotación ${occurrenceLabel} (n.º ${occurrenceNumber}) de la tarea "${taskName}" ${changeText}`,
+    `Occurrence de rotation ${occurrenceLabel} (n° ${occurrenceNumber}) de la tâche « ${taskName} » ${changeText}`,
+    `任务“${taskName}”的轮换安排${occurrenceLabel}（第${occurrenceNumber}项）${changeText}`,
+    `"${taskName}" görevinin ${occurrenceLabel} tarihli rotasyon kaydı (${occurrenceNumber} no.) ${changeText}`,
+    `موعد التناوب ${occurrenceLabel} (رقم ${occurrenceNumber}) للمهمة "${taskName}" ${changeText}`
+  );
+}
+
+export function occurrenceItemsRemoved(lang: Lang, count: number, taskName: string): string {
+  return t(lang,
+    `${count} Artikel aus Aufgabe „${taskName}" entfernt`,
+    `${count} items removed from task "${taskName}"`,
+    `${count} artículos eliminados de la tarea "${taskName}"`,
+    `${count} articles retirés de la tâche « ${taskName} »`,
+    `已从任务“${taskName}”中删除 ${count} 个物品`,
+    `${count} öğe "${taskName}" görevinden kaldırıldı`,
+    `تمت إزالة ${count} عنصرًا من مهمة "${taskName}"`
+  );
+}
+
+export function occurrenceItemBorrowUpdated(lang: Lang, itemName: string, taskName: string): string {
+  return t(lang,
+    `Ausleihdaten für „${itemName}" in Aufgabe „${taskName}" aktualisiert`,
+    `Borrowing details for "${itemName}" in task "${taskName}" updated`,
+    `Datos de préstamo de "${itemName}" en la tarea "${taskName}" actualizados`,
+    `Données d'emprunt de « ${itemName} » dans la tâche « ${taskName} » mises à jour`,
+    `已更新任务“${taskName}”中“${itemName}”的借用信息`,
+    `"${taskName}" görevindeki "${itemName}" ödünç bilgileri güncellendi`,
+    `تم تحديث بيانات إعارة "${itemName}" في مهمة "${taskName}"`
+  );
+}
+
+// ─── Household access ─────────────────────────────────────────────────────────
+
+export function householdOpened(lang: Lang, householdName: string, memberName: string): string {
+  return t(lang,
+    `${memberName} hat den Haushalt „${householdName}" geöffnet`,
+    `${memberName} opened the household "${householdName}"`,
+    `${memberName} abrió el hogar "${householdName}"`,
+    `${memberName} a ouvert le foyer « ${householdName} »`,
+    `${memberName}打开了家庭“${householdName}”`,
+    `${memberName} "${householdName}" hanesini açtı`,
+    `فتح ${memberName} المنزل "${householdName}"`
+  );
+}
+
+export function notificationPreferencesUpdated(lang: Lang, changes: string[]): string {
+  const details = changes.join(", ");
+  return t(lang,
+    `Benachrichtigungseinstellungen aktualisiert: ${details}`,
+    `Notification settings updated: ${details}`,
+    `Configuración de notificaciones actualizada: ${details}`,
+    `Paramètres de notification mis à jour : ${details}`,
+    `已更新通知设置：${details}`,
+    `Bildirim ayarları güncellendi: ${details}`,
+    `تم تحديث إعدادات الإشعارات: ${details}`
+  );
+}
+
+export function notificationCreated(lang: Lang, title: string): string {
+  return t(lang,
+    `Benachrichtigung „${title}" erstellt`,
+    `Notification "${title}" created`,
+    `Notificación "${title}" creada`,
+    `Notification « ${title} » créée`,
+    `已创建通知“${title}”`,
+    `"${title}" bildirimi oluşturuldu`,
+    `تم إنشاء الإشعار "${title}"`
+  );
+}
+
+export function householdCreated(lang: Lang, householdName: string): string {
+  return t(lang,
+    `Haushalt „${householdName}" erstellt`,
+    `Household "${householdName}" created`,
+    `Hogar "${householdName}" creado`,
+    `Foyer « ${householdName} » créé`,
+    `已创建家庭“${householdName}”`,
+    `"${householdName}" hanesi oluşturuldu`,
+    `تم إنشاء المنزل "${householdName}"`
+  );
+}
+
+export function memberJoined(lang: Lang, memberName: string): string {
+  return t(lang,
+    `${memberName} ist dem Haushalt beigetreten`,
+    `${memberName} joined the household`,
+    `${memberName} se unió al hogar`,
+    `${memberName} a rejoint le foyer`,
+    `${memberName}已加入家庭`,
+    `${memberName} haneye katıldı`,
+    `انضم ${memberName} إلى المنزل`
+  );
+}
+
+export function memberAdded(lang: Lang, memberName: string): string {
+  return t(lang,
+    `Mitglied „${memberName}" zum Haushalt hinzugefügt`,
+    `Member "${memberName}" added to the household`,
+    `Miembro "${memberName}" añadido al hogar`,
+    `Membre « ${memberName} » ajouté au foyer`,
+    `已将成员“${memberName}”添加到家庭`,
+    `"${memberName}" üyesi haneye eklendi`,
+    `تمت إضافة العضو "${memberName}" إلى المنزل`
+  );
+}
+
+export type HouseholdConnectionAction = "requested" | "accepted" | "rejected" | "removed";
+
+export function householdConnectionChanged(
+  lang: Lang,
+  householdName: string,
+  otherHouseholdName: string,
+  action: HouseholdConnectionAction,
+): string {
+  const actionText = {
+    requested: t(lang, "Verbindungsanfrage gesendet", "connection request sent", "solicitud de conexión enviada", "demande de connexion envoyée", "已发送连接请求", "bağlantı isteği gönderildi", "تم إرسال طلب الاتصال"),
+    accepted: t(lang, "Verbindung angenommen", "connection accepted", "conexión aceptada", "connexion acceptée", "已接受连接", "bağlantı kabul edildi", "تم قبول الاتصال"),
+    rejected: t(lang, "Verbindungsanfrage abgelehnt", "connection request rejected", "solicitud de conexión rechazada", "demande de connexion refusée", "已拒绝连接请求", "bağlantı isteği reddedildi", "تم رفض طلب الاتصال"),
+    removed: t(lang, "Verbindung aufgehoben", "connection removed", "conexión eliminada", "connexion supprimée", "已解除连接", "bağlantı kaldırıldı", "تمت إزالة الاتصال"),
+  }[action];
+
+  return t(lang,
+    `${actionText}: Haushalt „${householdName}" und „${otherHouseholdName}"`,
+    `${actionText}: household "${householdName}" and "${otherHouseholdName}"`,
+    `${actionText}: hogar "${householdName}" y "${otherHouseholdName}"`,
+    `${actionText} : foyers « ${householdName} » et « ${otherHouseholdName} »`,
+    `${actionText}：家庭“${householdName}”与“${otherHouseholdName}”`,
+    `${actionText}: "${householdName}" ve "${otherHouseholdName}" haneleri`,
+    `${actionText}: المنزل "${householdName}" والمنزل "${otherHouseholdName}"`
+  );
+}
+
+export type WarehouseActivityEntity = "location" | "barcode" | "minimum_stock";
+export type WarehouseActivityAction = "created" | "updated" | "deleted" | "archived" | "restored";
+
+export function warehouseActivity(
+  lang: Lang,
+  entity: WarehouseActivityEntity,
+  objectName: string,
+  action: WarehouseActivityAction,
+): string {
+  const entityLabel = {
+    location: t(lang, "Lagerort", "warehouse location", "ubicación de almacén", "emplacement de stockage", "仓储位置", "depo konumu", "موقع التخزين"),
+    barcode: t(lang, "Barcode", "barcode", "código de barras", "code-barres", "条码", "barkod", "الرمز الشريطي"),
+    minimum_stock: t(lang, "Mindestbestand", "minimum stock", "stock mínimo", "stock minimum", "最低库存", "minimum stok", "الحد الأدنى للمخزون"),
+  }[entity];
+  const actionLabel = {
+    created: t(lang, "angelegt", "created", "creado", "créé", "已创建", "oluşturuldu", "تم إنشاؤه"),
+    updated: t(lang, "aktualisiert", "updated", "actualizado", "mis à jour", "已更新", "güncellendi", "تم تحديثه"),
+    deleted: t(lang, "gelöscht", "deleted", "eliminado", "supprimé", "已删除", "silindi", "تم حذفه"),
+    archived: t(lang, "archiviert", "archived", "archivado", "archivé", "已归档", "arşivlendi", "تمت أرشفته"),
+    restored: t(lang, "wiederhergestellt", "restored", "restaurado", "restauré", "已恢复", "geri yüklendi", "تمت استعادته"),
+  }[action];
+  return t(lang,
+    `${entityLabel} „${objectName}" ${actionLabel}`,
+    `${entityLabel} "${objectName}" ${actionLabel}`,
+    `${entityLabel} "${objectName}" ${actionLabel}`,
+    `${entityLabel} « ${objectName} » ${actionLabel}`,
+    `${entityLabel}“${objectName}”${actionLabel}`,
+    `${entityLabel} "${objectName}" ${actionLabel}`,
+    ` ${actionLabel} ${entityLabel} "${objectName}"`
+  );
+}
+
+export type WarehouseAdvancedEntity = "stock_lot" | "inventory_session" | "inventory_count" | "inventory_correction" | "supplier" | "supplier_link" | "supplier_price" | "reorder" | "permission";
+export type WarehouseAdvancedAction = "created" | "updated" | "completed" | "consumed" | "transferred" | "granted";
+
+export function warehouseAdvancedActivity(
+  lang: Lang,
+  entity: WarehouseAdvancedEntity,
+  objectName: string,
+  action: WarehouseAdvancedAction,
+): string {
+  const entityLabel = {
+    stock_lot: t(lang, "Charge", "stock lot", "lote", "lot", "批次", "parti", "دفعة"),
+    inventory_session: t(lang, "Inventur", "inventory count", "inventario", "inventaire", "盘点", "sayım", "الجرد"),
+    inventory_count: t(lang, "Inventurzählung", "inventory count entry", "recuento de inventario", "comptage d'inventaire", "盘点记录", "sayım kaydı", "إدخال الجرد"),
+    inventory_correction: t(lang, "Bestandskorrektur", "stock correction", "corrección de existencias", "correction de stock", "库存更正", "stok düzeltmesi", "تصحيح المخزون"),
+    supplier: t(lang, "Lieferant", "supplier", "proveedor", "fournisseur", "供应商", "tedarikçi", "المورد"),
+    supplier_link: t(lang, "Lieferantenzuordnung", "supplier assignment", "asignación de proveedor", "attribution de fournisseur", "供应商关联", "tedarikçi bağlantısı", "ربط المورد"),
+    supplier_price: t(lang, "Lieferantenpreis", "supplier price", "precio de proveedor", "prix fournisseur", "供应商价格", "tedarikçi fiyatı", "سعر المورد"),
+    reorder: t(lang, "Bestellvorschlag", "reorder suggestion", "sugerencia de pedido", "suggestion de réapprovisionnement", "补货建议", "sipariş önerisi", "اقتراح إعادة الطلب"),
+    permission: t(lang, "Lagerberechtigung", "warehouse permission", "permiso de almacén", "autorisation d'entrepôt", "仓储权限", "depo izni", "صلاحية المخزن"),
+  }[entity];
+  const actionLabel = {
+    created: t(lang, "angelegt", "created", "creado", "créé", "已创建", "oluşturuldu", "تم إنشاؤه"),
+    updated: t(lang, "aktualisiert", "updated", "actualizado", "mis à jour", "已更新", "güncellendi", "تم تحديثه"),
+    completed: t(lang, "abgeschlossen", "completed", "completado", "terminé", "已完成", "tamamlandı", "تم إكماله"),
+    consumed: t(lang, "verbraucht", "consumed", "consumido", "consommé", "已消耗", "tüketildi", "تم استهلاكه"),
+    transferred: t(lang, "in die Einkaufsliste übertragen", "transferred to the shopping list", "transferido a la lista de compras", "transféré vers la liste de courses", "已转入购物清单", "alışveriş listesine aktarıldı", "تم نقله إلى قائمة التسوق"),
+    granted: t(lang, "vergeben", "granted", "asignado", "attribuée", "已授予", "verildi", "تم منحها"),
+  }[action];
+  return t(lang,
+    `${entityLabel} „${objectName}" ${actionLabel}`,
+    `${entityLabel} "${objectName}" ${actionLabel}`,
+    `${entityLabel} "${objectName}" ${actionLabel}`,
+    `${entityLabel} « ${objectName} » ${actionLabel}`,
+    `${entityLabel}“${objectName}”${actionLabel}`,
+    `${entityLabel} "${objectName}" ${actionLabel}`,
+    ` ${actionLabel} ${entityLabel} "${objectName}"`
+  );
+}
+
+export function planTemplateImported(lang: Lang, templateName: string, source: "bag" | "share"): string {
+  const sourceText = source === "bag"
+    ? t(lang, "aus dem Plansack", "from the plan bag", "desde la bolsa de planes", "depuis le sac de plans", "从计划袋", "plan çantasından", "من حقيبة الخطط")
+    : t(lang, "über einen geteilten Link", "via a shared link", "mediante un enlace compartido", "via un lien partagé", "通过共享链接", "paylaşılan bağlantı üzerinden", "عبر رابط مشترك");
+  return t(lang,
+    `Planvorlage „${templateName}" ${sourceText} importiert`,
+    `Plan template "${templateName}" imported ${sourceText}`,
+    `Plantilla "${templateName}" importada ${sourceText}`,
+    `Modèle « ${templateName} » importé ${sourceText}`,
+    `计划模板“${templateName}”已${sourceText}导入`,
+    `"${templateName}" plan şablonu ${sourceText} içe aktarıldı`,
+    `تم استيراد قالب الخطة "${templateName}" ${sourceText}`
+  );
+}
+
+export type PlanTemplateAction = "created" | "updated" | "archived";
+
+export function planTemplateActivity(lang: Lang, templateName: string, action: PlanTemplateAction): string {
+  const actionText = {
+    created: t(lang, "erstellt", "created", "creada", "créé", "已创建", "oluşturuldu", "تم إنشاؤه"),
+    updated: t(lang, "aktualisiert", "updated", "actualizada", "mis à jour", "已更新", "güncellendi", "تم تحديثه"),
+    archived: t(lang, "archiviert", "archived", "archivada", "archivé", "已归档", "arşivlendi", "تمت أرشفته"),
+  }[action];
+  return t(lang,
+    `Planvorlage „${templateName}" ${actionText}`,
+    `Plan template "${templateName}" ${actionText}`,
+    `Plantilla "${templateName}" ${actionText}`,
+    `Modèle « ${templateName} » ${actionText}`,
+    `计划模板“${templateName}”${actionText}`,
+    `"${templateName}" plan şablonu ${actionText}`,
+    `${actionText} قالب الخطة "${templateName}"`
+  );
+}
+
+export function projectPlanActivity(lang: Lang, projectName: string, action: "started" | "phase_started", phaseName?: string): string {
+  if (action === "phase_started") {
+    const phase = phaseName ?? "–";
+    return t(lang,
+      `Projektphase „${phase}" in „${projectName}" gestartet`,
+      `Project phase "${phase}" in "${projectName}" started`,
+      `Fase "${phase}" del proyecto "${projectName}" iniciada`,
+      `Phase « ${phase} » du projet « ${projectName} » démarrée`,
+      `项目“${projectName}”的阶段“${phase}”已启动`,
+      `"${projectName}" projesindeki "${phase}" aşaması başlatıldı`,
+      `تم بدء المرحلة "${phase}" في المشروع "${projectName}"`
+    );
+  }
+  return t(lang,
+    `Projekt „${projectName}" gestartet`,
+    `Project "${projectName}" started`,
+    `Proyecto "${projectName}" iniciado`,
+    `Projet « ${projectName} » démarré`,
+    `项目“${projectName}”已启动`,
+    `"${projectName}" projesi başlatıldı`,
+    `تم بدء المشروع "${projectName}"`
+  );
+}
+
+export type PlanInstanceAction = "started" | "completed" | "cancelled" | "shopping_transferred" | "tasks_transferred";
+
+export function planInstanceActivity(lang: Lang, label: string, action: PlanInstanceAction, count?: number): string {
+  const countText = count === undefined ? "" : t(lang,
+    ` (${count} Einträge)`,
+    ` (${count} entries)`,
+    ` (${count} elementos)`,
+    ` (${count} éléments)`,
+    `（${count}项）`,
+    ` (${count} kayıt)`,
+    ` (${count} عناصر)`
+  );
+  const actionText = {
+    started: t(lang, "gestartet", "started", "iniciado", "démarré", "已启动", "başlatıldı", "بدأت"),
+    completed: t(lang, "abgeschlossen", "completed", "completado", "terminé", "已完成", "tamamlandı", "تم إكماله"),
+    cancelled: t(lang, "storniert", "cancelled", "cancelado", "annulé", "已取消", "iptal edildi", "تم إلغاؤه"),
+    shopping_transferred: t(lang, "in die Einkaufsliste übertragen", "transferred to the shopping list", "transferido a la lista de compras", "transféré vers la liste de courses", "已转入购物清单", "alışveriş listesine aktarıldı", "تم نقله إلى قائمة التسوق"),
+    tasks_transferred: t(lang, "in die Aufgabenliste übertragen", "transferred to the task list", "transferido a la lista de tareas", "transféré vers la liste des tâches", "已转入任务清单", "görev listesine aktarıldı", "تم نقله إلى قائمة المهام"),
+  }[action];
+  return t(lang,
+    `Plan „${label}" ${actionText}${countText}`,
+    `Plan "${label}" ${actionText}${countText}`,
+    `Plan "${label}" ${actionText}${countText}`,
+    `Plan « ${label} » ${actionText}${countText}`,
+    `计划“${label}”${actionText}${countText}`,
+    `"${label}" planı ${actionText}${countText}`,
+    `الخطة "${label}" ${actionText}${countText}`
+  );
+}
+
+export type GardenActivityEntity = "bed" | "plant" | "planting" | "companion_rule" | "care_task" | "encyclopedia";
+export type GardenActivityAction = "created" | "updated" | "deleted" | "completed" | "reopened";
+
+/** Beschreibt eine fachliche Gartenänderung im gemeinsamen Haushaltsverlauf. */
+export function gardenActivity(
+  lang: Lang,
+  entity: GardenActivityEntity,
+  objectName: string,
+  action: GardenActivityAction,
+): string {
+  const entityLabel = {
+    bed: t(lang, "Beet", "garden bed", "bancal", "parcelle", "花坛", "bahçe yatağı", "حوض الزراعة"),
+    plant: t(lang, "Pflanze", "plant", "planta", "plante", "植物", "bitki", "نبات"),
+    planting: t(lang, "Bepflanzung", "planting", "plantación", "plantation", "种植", "ekim", "زراعة"),
+    companion_rule: t(lang, "Mischkultur-Eintrag", "companion-planting rule", "regla de cultivo asociado", "règle de culture associée", "混种规则", "eşlikçi ekim kuralı", "قاعدة الزراعة المصاحبة"),
+    care_task: t(lang, "Pflegeaufgabe", "care task", "tarea de cuidado", "tâche d'entretien", "护理任务", "bakım görevi", "مهمة عناية"),
+    encyclopedia: t(lang, "Pflanzenenzyklopädie", "plant encyclopedia", "enciclopedia de plantas", "encyclopédie des plantes", "植物百科", "bitki ansiklopedisi", "موسوعة النباتات"),
+  }[entity];
+  const actionLabel = {
+    created: t(lang, "angelegt", "created", "creado", "créée", "已创建", "oluşturuldu", "تم إنشاؤه"),
+    updated: t(lang, "aktualisiert", "updated", "actualizado", "mise à jour", "已更新", "güncellendi", "تم تحديثه"),
+    deleted: t(lang, "gelöscht", "deleted", "eliminado", "supprimée", "已删除", "silindi", "تم حذفه"),
+    completed: t(lang, "erledigt", "completed", "completado", "terminée", "已完成", "tamamlandı", "تم إنجازه"),
+    reopened: t(lang, "wieder geöffnet", "reopened", "reabierto", "rouverte", "已重新打开", "yeniden açıldı", "تمت إعادة فتحه"),
+  }[action];
+
+  return t(lang,
+    `${entityLabel} „${objectName}" ${actionLabel}`,
+    `${entityLabel} "${objectName}" ${actionLabel}`,
+    `${entityLabel} "${objectName}" ${actionLabel}`,
+    `${entityLabel} « ${objectName} » ${actionLabel}`,
+    `${entityLabel}“${objectName}”${actionLabel}`,
+    `${entityLabel} "${objectName}" ${actionLabel}`,
+    ` ${actionLabel} ${entityLabel} "${objectName}"`
+  );
+}
+
+export function memberRenamed(lang: Lang, previousName: string, nextName: string): string {
+  return t(lang,
+    `Mitglied „${previousName}" in „${nextName}" umbenannt`,
+    `Member "${previousName}" renamed to "${nextName}"`,
+    `Miembro "${previousName}" renombrado a "${nextName}"`,
+    `Membre « ${previousName} » renommé en « ${nextName} »`,
+    `成员“${previousName}”已重命名为“${nextName}”`,
+    `"${previousName}" üyesi "${nextName}" olarak yeniden adlandırıldı`,
+    `تمت إعادة تسمية العضو "${previousName}" إلى "${nextName}"`
+  );
+}
+
+export function memberInviteGenerated(lang: Lang, memberName: string): string {
+  return t(lang,
+    `Einladungslink für „${memberName}" erstellt`,
+    `Invitation link created for "${memberName}"`,
+    `Enlace de invitación creado para "${memberName}"`,
+    `Lien d'invitation créé pour « ${memberName} »`,
+    `已为“${memberName}”创建邀请链接`,
+    `"${memberName}" için davet bağlantısı oluşturuldu`,
+    `تم إنشاء رابط دعوة لـ "${memberName}"`
+  );
+}
+
+export function memberRemoved(lang: Lang, memberName: string): string {
+  return t(lang,
+    `Mitglied „${memberName}" aus dem Haushalt entfernt`,
+    `Member "${memberName}" removed from the household`,
+    `Miembro "${memberName}" eliminado del hogar`,
+    `Membre « ${memberName} » retiré du foyer`,
+    `成员“${memberName}”已从家庭中移除`,
+    `"${memberName}" üyesi haneden kaldırıldı`,
+    `تمت إزالة العضو "${memberName}" من المنزل`
+  );
+}
+
+
+/** Field identifiers stay structured; translate labels/values in the household language. */
+export function notificationPreferenceDetails(lang: Lang, fields: Record<string, unknown>): string[] {
+  const labels: Record<string, [string, string, string, string, string, string, string]> = {
+    enableTaskAssigned: ["Aufgabenzuweisungen", "Task assignments", "Asignaciones de tareas", "Attribution des tâches", "任务分配", "Görev atamaları", "إسناد المهام"],
+    enableTaskDue: ["Fällige Aufgaben", "Due tasks", "Tareas pendientes", "Tâches à échéance", "到期任务", "Vadesi gelen görevler", "المهام المستحقة"],
+    enableTaskCompleted: ["Erledigte Aufgaben", "Completed tasks", "Tareas completadas", "Tâches terminées", "已完成任务", "Tamamlanan görevler", "المهام المكتملة"],
+    enableComments: ["Kommentare", "Comments", "Comentarios", "Commentaires", "评论", "Yorumlar", "التعليقات"],
+    enableBrowserPush: ["Browser-Hinweise", "Browser notifications", "Notificaciones del navegador", "Notifications du navigateur", "浏览器通知", "Tarayıcı bildirimleri", "إشعارات المتصفح"],
+    taskDueReminderDays: ["Erinnerungsvorlauf (Tage)", "Reminder lead time (days)", "Antelación del aviso (días)", "Délai de rappel (jours)", "提前提醒（天）", "Hatırlatma süresi (gün)", "مدة التذكير المسبق (أيام)"],
+    dndStartTime: ["Ruhezeitbeginn", "Quiet hours start", "Inicio del período silencioso", "Début des heures silencieuses", "免打扰开始", "Sessiz saat başlangıcı", "بداية وقت الهدوء"],
+    dndEndTime: ["Ruhezeitende", "Quiet hours end", "Fin del período silencioso", "Fin des heures silencieuses", "免打扰结束", "Sessiz saat bitişi", "نهاية وقت الهدوء"],
+  };
+  return Object.entries(fields).flatMap(([key, value]) => {
+    const label = labels[key];
+    if (!label) return [];
+    const rendered = typeof value === "boolean"
+      ? value ? t(lang, "an", "on", "activado", "activé", "开启", "açık", "مفعّل") : t(lang, "aus", "off", "desactivado", "désactivé", "关闭", "kapalı", "معطّل")
+      : value == null || value === "" ? t(lang, "nicht gesetzt", "not set", "sin definir", "non défini", "未设置", "ayarlanmadı", "غير محدد") : String(value);
+    return [`${t(lang, ...label)}: ${rendered}`];
+  });
+}

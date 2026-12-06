@@ -1,0 +1,236 @@
+{
+  "actions": {
+    "addPlanting": "添加种植",
+    "archiveBed": "归档菜床",
+    "editBed": "编辑菜床",
+    "newBed": "新建菜床",
+    "newPlant": "添加植物",
+    "restoreBed": "恢复菜床",
+    "seedStarter": "添加入门植物"
+  },
+  "beds": {
+    "description": "地栽床、高架床、菌肥堆床和朴门菜床。",
+    "noDimensions": "尺寸待定",
+    "plantings_one": "{{count}} 项种植",
+    "plantings_other": "{{count}} 项种植",
+    "title": "我的菜床",
+    "plantings": "种植"
+  },
+  "care": {
+    "add": "任务",
+    "description": "未来 14 天的待办事项。",
+    "dialogTitle": "创建养护任务",
+    "due": "截止日期",
+    "empty": "目前没有养护任务。",
+    "general": "常规花园养护",
+    "taskTitle": "任务",
+    "taskType": "任务类型",
+    "title": "近期养护"
+  },
+  "careTypes": {
+    "fertilize": "施肥",
+    "harvest": "采收",
+    "mulch": "覆盖",
+    "observe": "观察",
+    "plant": "种植",
+    "sow": "播种",
+    "water": "浇水",
+    "weed": "除草"
+  },
+  "companion": {
+    "avoid": "建议分开规划",
+    "beneficial": "适宜组合",
+    "neutral": "本地观察",
+    "none": "此组合尚无自定义提示。",
+    "title": "混种提示"
+  },
+  "dialogs": {
+    "bed": {
+      "description": "描述菜床的位置和基本结构。",
+      "editTitle": "编辑菜床",
+      "title": "创建菜床"
+    },
+    "plant": {
+      "title": "创建植物"
+    },
+    "planting": {
+      "description": "选择植物及其信息。添加后可直接在菜床平面图中设置位置。",
+      "title": "规划种植"
+    }
+  },
+  "empty": {
+    "description": "创建第一块菜床，逐步规划种植。",
+    "title": "让你的花园成长"
+  },
+  "encyclopedia": {
+    "addCompanion": "添加混种记录",
+    "addDetails": "补充档案信息以便更好地规划。",
+    "addPhoto": "添加照片",
+    "allSun": "所有光照需求",
+    "allTypes": "所有植物类型",
+    "averageDefaults": "平均默认值",
+    "botanicalFamily": "植物科属",
+    "categoryVaries": "档案数值可能不同，因此在子分类中分别维护。",
+    "chooseCompanion": "选择植物",
+    "companions": "混种",
+    "createTitle": "创建植物档案",
+    "days": "天",
+    "description": "搜索和维护植物档案，辅助菜园规划。",
+    "editTitle": "编辑植物档案",
+    "editorDescription": "记录该植物的地点、成熟期和季节窗口。",
+    "emptyDescription": "调整搜索条件或创建自己的植物档案。",
+    "emptyTitle": "未找到植物",
+    "harvest": "采收",
+    "harvestMonths": "采收月份",
+    "maturity": "成熟期",
+    "maturityEndDays": "至最后采收天数",
+    "maturityStartDays": "至首次采收天数",
+    "minimumHeight": "最低高度",
+    "newProfile": "创建档案",
+    "newSubcategory": "创建子分类",
+    "noCompanions": "此档案尚未记录混种提示。",
+    "noFamily": "尚未填写植物科属",
+    "noParent": "无上级分类",
+    "parentCategory": "上级分类",
+    "planting": "种植",
+    "plantingMonths": "种植月份",
+    "preferredSun": "光照需求",
+    "profileDescription": "地点需求、成熟期与混种信息一目了然。",
+    "profileText": "档案说明",
+    "search": "搜索植物",
+    "soilRequirements": "土壤需求",
+    "sowing": "播种",
+    "sowingMonths": "播种月份",
+    "subcategories": "子分类 ({{count}})",
+    "title": "植物百科",
+    "waterNeeds": "需水量",
+    "minimumArea": "最小面积"
+  },
+  "filters": {
+    "active": "活跃菜床",
+    "allStatus": "所有状态",
+    "allSun": "所有日照",
+    "allTypes": "所有菜床类型",
+    "archived": "已归档菜床",
+    "empty": "没有符合筛选条件的菜床。",
+    "location": "筛选位置"
+  },
+  "form": {
+    "careNotes": "养护说明",
+    "choosePlant": "选择植物",
+    "displayName": "显示名称",
+    "fieldSection": "种植区",
+    "firstHarvestDays": "至首次采收天数",
+    "footprint": "占地与位置",
+    "footprintHeight": "深度 (cm)",
+    "footprintKind": "显示方式",
+    "footprintWidth": "宽度 (cm)",
+    "harvestDate": "预计采收",
+    "harvestPreview": "自动计算",
+    "harvestWindow": "采收期",
+    "height": "高度 (cm)",
+    "herbArea": "香草区域",
+    "lastHarvestDays": "至最后采收天数",
+    "length": "长度 (cm)",
+    "lengthSpacing": "株距 (cm)",
+    "location": "位置",
+    "name": "名称",
+    "notes": "备注",
+    "permaculture": "朴门笔记",
+    "plannedDate": "计划日期",
+    "plant": "植物",
+    "plantType": "植物类型",
+    "plantedDate": "种植日期",
+    "positionX": "X 位置 (cm)",
+    "positionY": "Y 位置 (cm)",
+    "quantity": "数量",
+    "rowSpacing": "行距 (cm)",
+    "singlePlant": "单株植物",
+    "soil": "土壤与结构",
+    "spacing": "株距 (cm)",
+    "status": "状态",
+    "sun": "日照",
+    "type": "菜床类型",
+    "width": "宽度 (cm)"
+  },
+  "permaculture": {
+    "description": "规划多样性，观察种植地点，并根据自己的经验调整建议。",
+    "notes": "你的朴门笔记",
+    "title": "审慎的朴门永续设计"
+  },
+  "plan": {
+    "actualArea": "面积",
+    "analysisMode": "分析模式",
+    "area": "香草区域",
+    "canvasTitle": "可视化菜床平面图",
+    "confirmDelete": "删除种植",
+    "confirmDeleteDescription": "该种植记录将从菜床中永久删除。",
+    "confirmDeleteTitle": "删除种植？",
+    "confirmRevert": "标记为计划中",
+    "confirmRevertDescription": "该植物将再次标记为计划中，随后可在菜床中重新定位。",
+    "confirmRevertTitle": "重置种植？",
+    "coordinates": "坐标",
+    "empty": "尚未规划植物。",
+    "fixedPosition": "已种植的植物在菜床中位置固定。",
+    "harvest": "采收",
+    "minimumArea": "最小面积",
+    "noDimensions": "请输入菜床长和宽以使用按比例显示的平面图。",
+    "positionAfterAdding": "之后可直接在菜床平面图中设置位置。",
+    "quantity_one": "{{count}} 株植物",
+    "quantity_other": "{{count}} 株植物",
+    "resizeHandle": "调整面积",
+    "resizeHint": "拖动角点以调整占地面积。",
+    "size": "尺寸",
+    "title": "种植计划",
+    "rotate45": "旋转 45°"
+  },
+  "plantTypes": {
+    "flower": "花卉",
+    "fruit": "水果",
+    "green_manure": "绿肥",
+    "herb": "香草",
+    "other": "其他",
+    "vegetable": "蔬菜"
+  },
+  "season": {
+    "description": "所选月份的播种、种植和采收。",
+    "empty": "此月没有季节提示。",
+    "title": "季节日历"
+  },
+  "status": {
+    "harvested": "已采收",
+    "planned": "已计划",
+    "planted": "已种植",
+    "removed": "已移除",
+    "sown": "已播种"
+  },
+  "subtitle": "清晰规划菜床、种植和养护。",
+  "sun": {
+    "flexible": "适应性强",
+    "full_sun": "全日照",
+    "partial_sun": "半日照",
+    "shade": "阴凉"
+  },
+  "title": "菜园管理",
+  "toasts": {
+    "bedCreated": "菜床已创建。",
+    "bedUpdated": "菜床已更新。",
+    "careAdded": "养护任务已创建。",
+    "inputReset": "输入已重置",
+    "plantCreated": "植物已创建。",
+    "plantingAdded": "种植已规划。",
+    "plantingDeleted": "种植已删除。",
+    "starterSeeded": "入门植物已准备好。"
+  },
+  "types": {
+    "ground": "地栽床",
+    "hugelkultur": "菌肥堆床",
+    "permaculture": "朴门菜床",
+    "raised": "高架床"
+  },
+  "water": {
+    "high": "需水较多",
+    "low": "需水较少",
+    "medium": "需水适中"
+  }
+}

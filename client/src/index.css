@@ -255,3 +255,10 @@
   position: relative;
   z-index: 51;
 }
+
+/* Beta garden: leave normal plan-bag drag handles and RTL geometry unchanged. */
+.garden-bed-canvas,
+.garden-bed-canvas .garden-bed-handle {
+  touch-action: none;
+  overscroll-behavior: contain;
+}

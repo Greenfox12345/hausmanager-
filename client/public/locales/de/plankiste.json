@@ -78,7 +78,8 @@
     "detailsPlaceholder": "Details zum Artikel (optional)",
     "notes": "Details zum Artikel (optional)",
     "category": "Kategorie",
-    "title": "Einkaufsartikel"
+    "title": "Einkaufsartikel",
+    "noCategory": "Keine Kategorie"
   },
   "taskItems": {
     "frequency": {

@@ -1,3 +1,5 @@
+import { requireActivityActor } from "../beta-integration.activities.access";
+import { createAdditionalActivityLog } from "../beta-integration.activities.audit";
 import { z } from "zod";
 import { router, protectedProcedure } from "../_core/trpc";
 import { getDb, createActivityLog, getHouseholdById, dateToWallClockString } from "../db";
@@ -8,6 +10,7 @@ import {
   projectArchived,
   projectUnarchived,
   projectStatusChanged,
+  projectPlanActivity,
 } from "../activityTexts";
 import { projects, projectHouseholds, tasks, taskDependencies, householdMembers } from "../../drizzle/schema";
 import { eq, and, inArray, desc, asc } from "drizzle-orm";
@@ -285,7 +288,8 @@ export const projectsRouter = router({
         })).max(12).optional(),
       })
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      const actor = await requireActivityActor(ctx, input);
       const db = await getDb();
       if (!db) throw new Error("Database not available");
 
@@ -321,7 +325,7 @@ export const projectsRouter = router({
         action: "projectCreated",
         description: projectCreated(lang, input.name, memberName, input.description),
         relatedItemId: projectId,
-        metadata: { project: { name: input.name, description: input.description ?? null, status: "planned" } },
+        metadata: { betaDetails: { projectId, startDate: input.startDate ?? null, endDate: input.endDate ?? null, isNeighborhoodProject: input.isNeighborhoodProject }, project: { name: input.name, description: input.description ?? null, status: "planned" } },
       });
 
       return { projectId };
@@ -555,12 +559,15 @@ export const projectsRouter = router({
         })).max(12).optional(),
       })
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      const actor = await requireActivityActor(ctx, input);
       const db = await getDb();
       if (!db) throw new Error("Database not available");
 
       // Fetch existing project to detect changes
       const [existing] = await db.select().from(projects).where(eq(projects.id, input.id)).limit(1);
+      const [membership] = await db.select({ projectId: projectHouseholds.projectId }).from(projectHouseholds).where(and(eq(projectHouseholds.projectId, input.id), eq(projectHouseholds.householdId, input.householdId))).limit(1);
+      if (!existing || !membership) throw new Error("Projekt wurde im Haushalt nicht gefunden");
 
       const { id, householdId, memberId, ...updateData } = input;
       
@@ -612,7 +619,7 @@ export const projectsRouter = router({
           action: "projectUpdated",
           description: projectUpdated(lang, projectName, memberName, changeParts.length > 0 ? changeParts.join(", ") : undefined),
           relatedItemId: id,
-          metadata: { project: { name: projectName, description: updateData.description ?? existing?.description ?? null, changes: changeParts } },
+          metadata: { betaDetails: { projectId: id, previousValues: { name: existing.name, description: existing.description, startDate: existing.startDate, endDate: existing.endDate, status: existing.status }, changedFields: Object.keys(processedData), newValues: processedData }, project: { name: projectName, description: updateData.description ?? existing?.description ?? null, changes: changeParts } },
         });
       }
 
@@ -622,12 +629,15 @@ export const projectsRouter = router({
   // Delete project
   delete: protectedProcedure
     .input(z.object({ id: z.number(), householdId: z.number(), memberId: z.number() }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      const actor = await requireActivityActor(ctx, input);
       const db = await getDb();
       if (!db) throw new Error("Database not available");
 
       // Fetch project name before deletion
       const [project] = await db.select().from(projects).where(eq(projects.id, input.id)).limit(1);
+      const [membership] = await db.select({ projectId: projectHouseholds.projectId }).from(projectHouseholds).where(and(eq(projectHouseholds.projectId, input.id), eq(projectHouseholds.householdId, input.householdId))).limit(1);
+      if (!project || !membership) throw new Error("Projekt wurde im Haushalt nicht gefunden");
       const projectName = project?.name ?? `#${input.id}`;
 
       // Delete project households first (foreign key constraint)
@@ -646,6 +656,8 @@ export const projectsRouter = router({
         activityType: "project",
         action: "projectDeleted",
         description: projectDeleted(lang, projectName, memberName),
+        relatedItemId: input.id,
+        metadata: { betaDetails: { projectId: input.id, deletedProject: { name: project.name, description: project.description, status: project.status, startDate: project.startDate, endDate: project.endDate } } },
       });
 
       return { success: true };
@@ -654,14 +666,17 @@ export const projectsRouter = router({
   // Archive project
   archive: protectedProcedure
     .input(z.object({ id: z.number(), householdId: z.number(), memberId: z.number() }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      const actor = await requireActivityActor(ctx, input);
       const db = await getDb();
       if (!db) throw new Error("Database not available");
+      const [project] = await db.select().from(projects).where(eq(projects.id, input.id)).limit(1);
+      const [membership] = await db.select({ projectId: projectHouseholds.projectId }).from(projectHouseholds).where(and(eq(projectHouseholds.projectId, input.id), eq(projectHouseholds.householdId, input.householdId))).limit(1);
+      if (!project || !membership) throw new Error("Projekt wurde im Haushalt nicht gefunden");
 
       await db.update(projects).set({ isArchived: true }).where(eq(projects.id, input.id));
 
       // Activity log
-      const [project] = await db.select().from(projects).where(eq(projects.id, input.id)).limit(1);
       const household = await getHouseholdById(input.householdId);
       const lang = ((household?.language || "de") as "de" | "en" | "es" | "fr" | "zh" | "tr" | "ar");
       const memberName = await getMemberName(input.memberId);
@@ -672,6 +687,7 @@ export const projectsRouter = router({
         action: "projectArchived",
         description: projectArchived(lang, project?.name ?? `#${input.id}`, memberName),
         relatedItemId: input.id,
+        metadata: { betaDetails: { projectId: input.id, previousArchived: project.isArchived, isArchived: true } },
       });
 
       return { success: true };
@@ -680,14 +696,17 @@ export const projectsRouter = router({
   // Unarchive project
   unarchive: protectedProcedure
     .input(z.object({ id: z.number(), householdId: z.number(), memberId: z.number() }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      const actor = await requireActivityActor(ctx, input);
       const db = await getDb();
       if (!db) throw new Error("Database not available");
+      const [project] = await db.select().from(projects).where(eq(projects.id, input.id)).limit(1);
+      const [membership] = await db.select({ projectId: projectHouseholds.projectId }).from(projectHouseholds).where(and(eq(projectHouseholds.projectId, input.id), eq(projectHouseholds.householdId, input.householdId))).limit(1);
+      if (!project || !membership) throw new Error("Projekt wurde im Haushalt nicht gefunden");
 
       await db.update(projects).set({ isArchived: false }).where(eq(projects.id, input.id));
 
       // Activity log
-      const [project] = await db.select().from(projects).where(eq(projects.id, input.id)).limit(1);
       const household = await getHouseholdById(input.householdId);
       const lang = ((household?.language || "de") as "de" | "en" | "es" | "fr" | "zh" | "tr" | "ar");
       const memberName = await getMemberName(input.memberId);
@@ -698,6 +717,7 @@ export const projectsRouter = router({
         action: "projectUnarchived",
         description: projectUnarchived(lang, project?.name ?? `#${input.id}`, memberName),
         relatedItemId: input.id,
+        metadata: { betaDetails: { projectId: input.id, previousArchived: project.isArchived, isArchived: false } },
       });
 
       return { success: true };
@@ -839,10 +859,11 @@ export const planProjectsRouter = router({
       name: z.string().optional(),
       description: z.string().optional(),
     }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      const actor = await requireActivityActor(ctx, input);
       const db = (await getDb())!;
       const [template] = await db.select().from(planTemplates).where(eq(planTemplates.id, input.templateId));
-      if (!template) throw new Error("Vorlage nicht gefunden");
+      if (!template || template.householdId !== input.householdId) throw new Error("Vorlage nicht gefunden");
       const shoppingItemRows = await db.select().from(planTemplateShoppingItems)
         .where(eq(planTemplateShoppingItems.templateId, input.templateId))
         .orderBy(asc(planTemplateShoppingItems.sortOrder));
@@ -935,10 +956,13 @@ export const planProjectsRouter = router({
       phasesToStart: z.array(z.string()).optional(),
       variableValues: z.record(z.string(), z.string()).optional(),
     }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      const actor = await requireActivityActor(ctx, input);
       const db = (await getDb())!;
       const [project] = await db.select().from(projectsExtended).where(eq(projectsExtended.id, input.projectId));
       if (!project) throw new Error("Projekt nicht gefunden");
+      const [membership] = await db.select({ projectId: projectHouseholds.projectId }).from(projectHouseholds).where(and(eq(projectHouseholds.projectId, input.projectId), eq(projectHouseholds.householdId, input.householdId))).limit(1);
+      if (!membership) throw new Error("Projekt wurde im Haushalt nicht gefunden");
       const startDate = input.startDate ? new Date(input.startDate) : new Date();
       const variables = (project.planVariables ?? []) as PlanVariable[];
       let updatedVariables = variables;
@@ -950,6 +974,7 @@ export const planProjectsRouter = router({
       }
       const phases = (project.planPhases ?? []) as Array<{ id: string; name: string; color: string; order: number; status?: string }>;
       const phasesToStart = input.phasesToStart ?? null;
+      if (phasesToStart?.some(id => !phases.some(phase => phase.id === id))) throw new Error("Projektphase wurde nicht gefunden");
       const taskItemsList = (project.planTaskItems ?? []) as ProjectPlanTaskItem[];
       const shoppingItemsList = normalizePlanShoppingItems((project.planShoppingItems ?? []) as ProjectPlanShoppingItem[]);
       const variableAvailability = assertStartedItemsHaveAvailableVariables(updatedVariables, phases, taskItemsList, shoppingItemsList, phasesToStart);
@@ -1030,8 +1055,9 @@ export const planProjectsRouter = router({
         memberId: input.memberId,
         activityType: "project",
         action: "projectStatusChanged",
-        description: projectStatusChanged(lang, project.name, "active", memberName),
+        description: projectStatusChanged(lang, project.name, memberName, "active"),
         relatedItemId: input.projectId,
+        metadata: { project: { name: project.name, previousStatus: project.status, status: "active" }, betaDetails: { projectId: input.projectId, startDate: startDate.toISOString(), createdTaskIds, createdShoppingIds, activatedPhaseIds: phasesToStart ?? phases.map(phase => phase.id), variableValues: input.variableValues ?? {} } },
       });
       return { createdTaskIds, createdShoppingIds };
     }),
@@ -1046,10 +1072,13 @@ export const planProjectsRouter = router({
       startDate: z.string().optional(),
       variableValues: z.record(z.string(), z.string()).optional(),
     }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      const actor = await requireActivityActor(ctx, input);
       const db = (await getDb())!;
       const [project] = await db.select().from(projectsExtended).where(eq(projectsExtended.id, input.projectId));
       if (!project) throw new Error("Projekt nicht gefunden");
+      const [membership] = await db.select({ projectId: projectHouseholds.projectId }).from(projectHouseholds).where(and(eq(projectHouseholds.projectId, input.projectId), eq(projectHouseholds.householdId, input.householdId))).limit(1);
+      if (!membership) throw new Error("Projekt wurde im Haushalt nicht gefunden");
       const startDate = input.startDate ? new Date(input.startDate) : new Date();
       const variables = (project.planVariables ?? []) as PlanVariable[];
       let updatedVariables = variables;
@@ -1060,6 +1089,8 @@ export const planProjectsRouter = router({
         }) as PlanVariable[];
       }
       const phases = (project.planPhases ?? []) as Array<{ id: string; name: string; color: string; order: number; status?: string }>;
+      const phase = phases.find(candidate => candidate.id === input.phaseId);
+      if (!phase) throw new Error("Projektphase wurde nicht gefunden");
       const taskItemsList = (project.planTaskItems ?? []) as ProjectPlanTaskItem[];
       const shoppingItemsList = normalizePlanShoppingItems((project.planShoppingItems ?? []) as ProjectPlanShoppingItem[]);
       const variableAvailability = assertStartedItemsHaveAvailableVariables(updatedVariables, phases, taskItemsList, shoppingItemsList, [input.phaseId]);
@@ -1121,16 +1152,23 @@ export const planProjectsRouter = router({
       );
       await syncPlanTaskDependencies(db, input.householdId, input.projectId, taskItemsList);
       await syncVariableInputDependencies(db, input.householdId, input.projectId, taskItemsList, variableAvailability);
+      try {
+      const household = await getHouseholdById(input.householdId);
+      await createAdditionalActivityLog({ householdId: input.householdId, memberId: actor.id, activityType: "project", action: "project_phase_started", description: projectPlanActivity((household?.language ?? "de") as "de" | "en" | "es" | "fr" | "zh" | "tr" | "ar", project.name, "phase_started", phase.name), relatedItemId: input.projectId, metadata: { projectId: input.projectId, phaseId: input.phaseId, phaseName: phase.name, previousPhaseStatus: phase.status ?? "pending", phaseStatus: "active", startDate: startDate.toISOString(), createdTaskIds, createdShoppingIds, variableValues: input.variableValues ?? {} } });
+      } catch (error) { console.error("[Beta integration] Auxiliary phase metadata unavailable", error); }
       return { createdTaskIds, createdShoppingIds };
     }),
 
   /** Phase eines normalen Projekts aktivieren, ohne bereits existierende Aufgaben zu kopieren. */
   activateExistingPhase: protectedProcedure
     .input(z.object({ projectId: z.number(), phaseId: z.string(), householdId: z.number() }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      const actor = await requireActivityActor(ctx, input);
       const db = (await getDb())!;
       const [project] = await db.select().from(projectsExtended).where(eq(projectsExtended.id, input.projectId));
       if (!project) throw new Error("Projekt nicht gefunden");
+      const [membership] = await db.select({ projectId: projectHouseholds.projectId }).from(projectHouseholds).where(and(eq(projectHouseholds.projectId, input.projectId), eq(projectHouseholds.householdId, input.householdId))).limit(1);
+      if (!membership) throw new Error("Projekt wurde im Haushalt nicht gefunden");
       const phases = (project.planPhases ?? []) as Array<{ id: string; name: string; color: string; order: number; status?: string }>;
       if (!phases.some((phase) => phase.id === input.phaseId)) throw new Error("Projektphase nicht gefunden");
       const updatedPhases = phases.map((phase) => phase.id === input.phaseId ? { ...phase, status: "active" as const } : phase);

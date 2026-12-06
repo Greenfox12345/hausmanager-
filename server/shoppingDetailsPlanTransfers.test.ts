@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { Column, Param, SQL, StringChunk } from "drizzle-orm";
 import {
   householdMembers,
+  households,
   planBagItems,
   planBagShares,
   planInstanceShoppingItems,
@@ -35,6 +37,29 @@ vi.mock("drizzle-orm/mysql2", () => ({ drizzle: connectionGuard.drizzle }));
 type Row = Record<string, any>;
 type Write = { table: unknown; row: Row };
 
+/** Reale Drizzle-WHEREs auswerten; unbekannte Bedingungen niemals freigeben. */
+function matchesWhere(table: unknown, row: Row, condition: SQL | undefined): boolean {
+  if (!condition) return true;
+  const chunks = condition.queryChunks.filter(chunk => !(chunk instanceof StringChunk && chunk.value.join("") === ""));
+  const text = (chunk: unknown) => chunk instanceof StringChunk ? chunk.value.join("").trim() : undefined;
+  if (chunks.length === 3 && text(chunks[0]) === "(" && chunks[1] instanceof SQL && text(chunks[2]) === ")") {
+    return matchesWhere(table, row, chunks[1]);
+  }
+  if (chunks.some(chunk => text(chunk) === "and")) {
+    if (chunks.some(chunk => !(chunk instanceof SQL) && text(chunk) !== "and")) throw new Error("Unerwartete AND-Bedingung im lokalen MockDb");
+    return chunks.filter((chunk): chunk is SQL => chunk instanceof SQL).every(chunk => matchesWhere(table, row, chunk));
+  }
+  if (chunks.length === 3 && chunks[0] instanceof Column) {
+    const key = Object.keys(table as Row).find(key => (table as Row)[key] === chunks[0]);
+    if (!key) throw new Error("WHERE-Spalte gehört nicht zur lokalen Fixture-Tabelle");
+    if (text(chunks[1]) === "=" && chunks[2] instanceof Param) return row[key] === chunks[2].value;
+    if (text(chunks[1]) === "in" && Array.isArray(chunks[2]) && chunks[2].every(value => value instanceof Param)) {
+      return chunks[2].some(value => row[key] === value.value);
+    }
+  }
+  throw new Error("Nicht unterstützte WHERE-Bedingung im lokalen MockDb");
+}
+
 /** Query-Ketten liefern ausschließlich Fixture-Daten; alle INSERTs/UPDATEs sind beobachtbar. */
 class MockDb {
   readonly rows = new Map<unknown, Row[]>();
@@ -50,14 +75,16 @@ class MockDb {
   select() {
     return {
       from: (table: unknown) => {
-        const rows = this.rows.get(table) ?? [];
+        let condition: SQL | undefined;
+        let count: number | undefined;
+        const selected = () => (this.rows.get(table) ?? []).filter(row => matchesWhere(table, row, condition)).slice(0, count);
         const chain: any = {
-          where: () => chain,
+          where: (predicate: SQL) => { condition = predicate; return chain; },
           orderBy: () => chain,
           leftJoin: () => chain,
-          limit: (count: number) => Promise.resolve(rows.slice(0, count)),
+          limit: (limit: number) => { count = limit; return chain; },
           then: (resolve: (value: Row[]) => unknown, reject: (error: unknown) => unknown) =>
-            Promise.resolve(rows).then(resolve, reject),
+            Promise.resolve(selected()).then(resolve, reject),
         };
         return chain;
       },
@@ -73,7 +100,7 @@ class MockDb {
           firstId ||= id;
           this.inserts.push({ table, row: structuredClone(row) });
           const existing = this.rows.get(table) ?? [];
-          this.rows.set(table, [...existing, { ...structuredClone(row), id }]);
+          this.rows.set(table, [...existing, { ...(table === planInstanceShoppingItems ? { isTransferred: false } : {}), ...structuredClone(row), id }]);
         }
         return [{ insertId: firstId }];
       },
@@ -83,7 +110,8 @@ class MockDb {
   update(table: unknown) {
     return {
       set: (row: Row) => ({
-        where: async () => {
+        where: async (condition: SQL) => {
+          if (!(this.rows.get(table) ?? []).some(value => matchesWhere(table, value, condition))) throw new Error("UPDATE-Ziel fehlt in lokaler Fixture");
           this.updates.push({ table, row: structuredClone(row) });
         },
       }),
@@ -99,7 +127,14 @@ class MockDb {
   }
 }
 
-const ctx = { user: { id: 9, role: "user" }, req: {}, res: {} } as TrpcContext;
+const user: NonNullable<TrpcContext["user"]> = {
+  id: 9, openId: "local-shopping-fixture", name: "Ada", email: "ada@example.invalid",
+  passwordHash: null, profileImageUrl: null, loginMethod: "email", role: "user", betaEnabled: false,
+  createdAt: new Date("2026-11-23T12:00:00Z"), updatedAt: new Date("2026-11-23T12:00:00Z"), lastSignedIn: new Date("2026-11-23T12:00:00Z"),
+};
+const ownMember = { id: 4, userId: user.id, householdId: 3, isActive: true, memberName: "Ada" };
+const household = { id: 3, name: "Lokaler Fixturehaushalt", language: "de", createdBy: user.id };
+const ctx = { user, req: {}, res: {} } as TrpcContext;
 const planCaller = planTemplatesRouter.createCaller(ctx);
 const bagCaller = planBagRouter.createCaller(ctx);
 const projectCaller = planProjectsRouter.createCaller(ctx);
@@ -120,7 +155,7 @@ const textCases = [
 ];
 
 function useDb(db: MockDb) {
-  db.seed(householdMembers, [{ id: 4, memberName: "Ada" }]);
+  db.seed(householdMembers, [ownMember]).seed(households, [household]);
   vi.mocked(getDb).mockResolvedValue(db as unknown as NonNullable<Awaited<ReturnType<typeof getDb>>>);
   return db;
 }
@@ -138,7 +173,7 @@ function snapshot(source: Row = { notes: legacy }) {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(getDb).mockImplementation(async () => { throw new Error("Unerwarteter DB-Zugriff"); });
-  vi.mocked(getHouseholdById).mockResolvedValue({ language: "de" } as any);
+  vi.mocked(getHouseholdById).mockImplementation(async id => id === household.id ? household as any : undefined);
 });
 
 describe("Plankiste → Instanz → Einkauf: kanonische Details", () => {
@@ -159,20 +194,23 @@ describe("Plankiste → Instanz → Einkauf: kanonische Details", () => {
   });
 
   it.each(textCases)("akzeptiert $label beim Add ohne Legacywrite", async ({ source, expected }) => {
-    const db = useDb(new MockDb());
+    const db = useDb(new MockDb().seed(planTemplates, [template]));
     await planCaller.addTemplateItem({ templateId: 21, name: "Milch", ...source });
     expect(db.inserted(planTemplateShoppingItems)[0].details).toBe(expected);
     expect(db.inserted(planTemplateShoppingItems)[0]).not.toHaveProperty("notes");
   });
 
   it("vereint beim Add auch details:'' mit alten notes statt Textverlust", async () => {
-    const db = useDb(new MockDb());
+    const db = useDb(new MockDb().seed(planTemplates, [template]));
     await planCaller.addTemplateItem({ templateId: 21, name: "Milch", details: "", notes: legacy });
     expect(db.inserted(planTemplateShoppingItems)[0].details).toBe(legacy);
   });
 
   it("leert explizite details bei beiden Update-APIs und akzeptiert notes-only Altclients", async () => {
-    const db = useDb(new MockDb());
+    const db = useDb(new MockDb().seed(planTemplates, [template])
+      .seed(planTemplateShoppingItems, [{ id: 31, templateId: 21, name: "Milch", notes: legacy }])
+      .seed(planTemplateInstances, [{ id: 51, templateId: 21, householdId: 3, startedByMemberId: 4, status: "active" }])
+      .seed(planInstanceShoppingItems, [{ id: 51, instanceId: 51, templateItemId: 31, name: "Milch", notes: legacy, isTransferred: false }]));
     await planCaller.updateTemplateItem({ itemId: 31, details: "", notes: legacy });
     await planCaller.updateInstanceItem({ instanceItemId: 51, details: "", notes: legacy });
     await planCaller.updateTemplateItem({ itemId: 31, notes: legacy });
@@ -182,29 +220,36 @@ describe("Plankiste → Instanz → Einkauf: kanonische Details", () => {
   });
 
   it.each(textCases)("überträgt einzelne Artikel mit $label in details", async ({ source, expected }) => {
-    const db = useDb(new MockDb());
+    const db = useDb(new MockDb().seed(planTemplates, [template])
+      .seed(planTemplateShoppingItems, [{ id: 31, templateId: 21, name: "Milch" }])
+      .seed(planTemplateInstances, [{ id: 51, templateId: 21, householdId: 3, startedByMemberId: 4, status: "active" }])
+      .seed(planInstanceShoppingItems, [{ id: 61, instanceId: 51, templateItemId: 31, name: "Milch", isTransferred: false }]));
     await planCaller.transferItems({ instanceId: 51, householdId: 3, memberId: 4, items: [{ instanceItemId: 61, name: "Milch", ...source }] });
     expect(db.inserted(shoppingItems)[0].details).toBe(expected);
     expect(db.inserted(shoppingItems)[0]).not.toHaveProperty("notes");
   });
 
   it("überträgt ausdrücklich geleerte Details ohne Rückfall auf mitgesendete notes", async () => {
-    const db = useDb(new MockDb());
+    const db = useDb(new MockDb().seed(planTemplates, [template])
+      .seed(planTemplateShoppingItems, [{ id: 31, templateId: 21, name: "Milch" }])
+      .seed(planTemplateInstances, [{ id: 51, templateId: 21, householdId: 3, startedByMemberId: 4, status: "active" }])
+      .seed(planInstanceShoppingItems, [{ id: 61, instanceId: 51, templateItemId: 31, name: "Milch", isTransferred: false }]));
     await planCaller.transferItems({ instanceId: 51, householdId: 3, memberId: 4, items: [{ instanceItemId: 61, name: "Milch", details: "", notes: legacy }] });
     expect(db.inserted(shoppingItems)[0].details).toBe("");
   });
 
   it("gibt Einkaufsdetails kanonisch zurück und lässt Instanz-Aufgabennotizen unberührt", async () => {
-    const task = { id: 41, name: "Aufgabe", description: taskDescription, notes: "Unberührtes fremdes Feld" };
+    const task = { id: 41, instanceId: 51, templateTaskItemId: 41, name: "Aufgabe", description: taskDescription, notes: "Unberührtes fremdes Feld" };
     useDb(new MockDb().seed(planTemplates, [template])
-      .seed(planTemplateShoppingItems, [{ id: 31, name: "Milch", notes: legacy }])
-      .seed(planTemplateInstances, [{ id: 51, templateId: 21 }])
-      .seed(planInstanceShoppingItems, [{ id: 61, name: "Milch", details: modern }])
+      .seed(planTemplateShoppingItems, [{ id: 31, templateId: 21, name: "Milch", notes: legacy }])
+      .seed(planTemplateTaskItems, [{ id: 41, templateId: 21, name: "Aufgabe", description: taskDescription }])
+      .seed(planTemplateInstances, [{ id: 51, templateId: 21, householdId: 3, startedByMemberId: 4, status: "active" }])
+      .seed(planInstanceShoppingItems, [{ id: 61, instanceId: 51, templateItemId: 31, name: "Milch", details: modern }])
       .seed(planInstanceTaskItems, [task]));
     const fetchedTemplate = await planCaller.getTemplate({ templateId: 21 });
     const instance = await planCaller.getInstance({ instanceId: 51 });
-    expect(fetchedTemplate?.items[0]).toEqual({ id: 31, name: "Milch", details: legacy });
-    expect(instance?.items[0]).toEqual({ id: 61, name: "Milch", details: modern });
+    expect(fetchedTemplate?.items[0]).toEqual({ id: 31, templateId: 21, name: "Milch", details: legacy });
+    expect(instance?.items[0]).toEqual({ id: 61, instanceId: 51, templateItemId: 31, name: "Milch", details: modern });
     expect(instance?.taskItems).toEqual([task]);
   });
 });
@@ -212,8 +257,8 @@ describe("Plankiste → Instanz → Einkauf: kanonische Details", () => {
 describe("Plansack: Export/Import und alte geteilte Snapshots", () => {
   it("exportiert Vorlagendetails und übernimmt Aufgabenbeschreibungen unverändert", async () => {
     const db = useDb(new MockDb().seed(planTemplates, [template])
-      .seed(planTemplateShoppingItems, [{ id: 31, name: "Milch", details: modern, quantity: "2", sortOrder: 7 }])
-      .seed(planTemplateTaskItems, [{ id: 41, name: "Aufgabe", description: taskDescription }]));
+      .seed(planTemplateShoppingItems, [{ id: 31, templateId: 21, name: "Milch", details: modern, quantity: "2", sortOrder: 7 }])
+      .seed(planTemplateTaskItems, [{ id: 41, templateId: 21, name: "Aufgabe", description: taskDescription }]));
     await bagCaller.addToBag({ templateId: 21 });
     const exported = db.inserted(planBagItems)[0].snapshot;
     expect(exported.shoppingItems[0]).toMatchObject({ details: modern, quantity: "2", sortOrder: 7 });
@@ -280,8 +325,8 @@ describe("Plansack: Export/Import und alte geteilte Snapshots", () => {
 describe("Plankiste → Projekt → Einkauf einschließlich Phasen", () => {
   it.each(textCases)("kopiert $label ins kanonische Projekt-JSON", async ({ source, expected }) => {
     const db = useDb(new MockDb().seed(planTemplates, [template])
-      .seed(planTemplateShoppingItems, [{ id: 31, name: "Milch", quantity: "2", unitId: 7, categoryId: 8, phaseId: "p1", sortOrder: 5, ...source }])
-      .seed(planTemplateTaskItems, [{ id: 41, name: "Aufgabe", description: taskDescription, phaseId: "p1" }]));
+      .seed(planTemplateShoppingItems, [{ id: 31, templateId: 21, name: "Milch", quantity: "2", unitId: 7, categoryId: 8, phaseId: "p1", sortOrder: 5, ...source }])
+      .seed(planTemplateTaskItems, [{ id: 41, templateId: 21, name: "Aufgabe", description: taskDescription, phaseId: "p1" }]));
     await projectCaller.createFromTemplate({ templateId: 21, householdId: 3, memberId: 4 });
     const project = db.inserted(projectsExtended)[0];
     expect(project.planShoppingItems[0]).toMatchObject({ details: expected, quantity: "2", unitId: 7, categoryId: 8, phaseId: "p1", sortOrder: 5 });
@@ -301,7 +346,7 @@ describe("Plankiste → Projekt → Einkauf einschließlich Phasen", () => {
         { id: 34, name: "Nicht starten", phaseId: "p2", notes: "Unverändert zurückhalten" },
       ],
     };
-    const db = useDb(new MockDb().seed(projectsExtended, [project]));
+    const db = useDb(new MockDb().seed(projectsExtended, [project]).seed(projectHouseholds, [{ projectId: 91, householdId: 3 }]));
     if (endpoint === "startProject") {
       await projectCaller.startProject({ projectId: 91, householdId: 3, memberId: 4, phasesToStart: ["p1"] });
     } else {
@@ -330,7 +375,8 @@ describe("Plankiste → Projekt → Einkauf einschließlich Phasen", () => {
   });
 
   it("normalisiert UpdatePlanData-JSON, erhält Zusatzdaten und erlaubt ausdrückliches Leeren", async () => {
-    const db = useDb(new MockDb());
+    const db = useDb(new MockDb().seed(projectsExtended, [{ id: 91, name: "Projekt", status: "planning" }])
+      .seed(projectHouseholds, [{ projectId: 91, householdId: 3 }]));
     const planShoppingItems = [
       { id: 31, name: "Alt", notes: legacy, quantity: "2", unitId: 7, phaseId: "p1", sortOrder: 5, extraMetadata: { keep: true } },
       { id: 32, name: "Beide", details: modern, notes: legacy },

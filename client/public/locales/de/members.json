@@ -114,5 +114,11 @@
     "renameTitle": "Haushaltsname",
     "renameSuccess": "Haushaltsname wurde geändert"
   },
-  "admin": "Admin"
+  "admin": "Admin",
+  "statistics": {
+    "activities": "Aktivitäten",
+    "completedTasks": "Erledigte Aufgaben",
+    "description": "Erledigte Aufgaben und jüngste Aktivitäten im Haushalt",
+    "title": "Mitgliederaktivität"
+  }
 }

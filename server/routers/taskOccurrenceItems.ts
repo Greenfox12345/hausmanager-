@@ -1,10 +1,13 @@
+import { requireActivityActor } from "../beta-integration.activities.access";
+import { createAdditionalActivityLog } from "../beta-integration.activities.audit";
+import { canDirectlyManageTask } from "../../shared/taskPermissions";
 import { z } from "zod";
 import { router, protectedProcedure } from "../_core/trpc";
 import { TRPCError } from "@trpc/server";
 import { getDb, createActivityLog, getHouseholdById } from "../db";
 import { taskOccurrenceItems, inventoryItems, tasks, borrowRequests, householdMembers } from "../../drizzle/schema";
 import { eq, and } from "drizzle-orm";
-import { occurrenceItemAdded, occurrenceItemRemoved } from "../activityTexts";
+import { occurrenceItemAdded, occurrenceItemRemoved, occurrenceItemsRemoved, occurrenceItemBorrowUpdated } from "../activityTexts";
 
 type OccLang = "de" | "en" | "es" | "fr" | "zh" | "tr" | "ar";
 async function getOccLang(householdId: number): Promise<OccLang> {
@@ -17,6 +20,16 @@ async function getOccLang(householdId: number): Promise<OccLang> {
  * Task Occurrence Items Router
  * Manages inventory items linked to specific task occurrences
  */
+async function requireMaterialTaskActor(ctx: Parameters<typeof requireActivityActor>[0], taskId: number, mutation = true) {
+  const db = await getDb();
+  if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+  const [task] = await db.select().from(tasks).where(eq(tasks.id, taskId)).limit(1);
+  if (!task) throw new TRPCError({ code: "NOT_FOUND" });
+  const actor = await requireActivityActor(ctx, { householdId: task.householdId });
+  if (mutation && !canDirectlyManageTask(task.assignedTo, actor.id)) throw new TRPCError({ code: "FORBIDDEN", message: "Task responsibility is required" });
+  return { task, actor };
+}
+
 export const taskOccurrenceItemsRouter = router({
   /**
    * Get all items for a specific task (grouped by occurrence)
@@ -31,6 +44,7 @@ export const taskOccurrenceItemsRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database connection failed" });
 
+      await requireMaterialTaskActor(ctx, input.taskId, false);
       // Get all items for this task with inventory item details and borrow request status
       const items = await db
         .select({
@@ -91,6 +105,7 @@ export const taskOccurrenceItemsRouter = router({
         throw new TRPCError({ code: "NOT_FOUND", message: "Task not found" });
       }
 
+      const { actor: member } = await requireMaterialTaskActor(ctx, input.taskId);
       // Verify inventory item exists
       const [item] = await db
         .select()
@@ -129,13 +144,6 @@ export const taskOccurrenceItemsRouter = router({
         borrowStatus: "pending",
         notes: input.notes || null,
       });
-
-      // Get member ID for activity log
-      const [member] = await db
-        .select({ id: householdMembers.id })
-        .from(householdMembers)
-        .where(eq(householdMembers.userId, ctx.user!.id))
-        .limit(1);
 
       if (member) {
         // Create activity log entry
@@ -177,8 +185,11 @@ export const taskOccurrenceItemsRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database connection failed" });
 
+      const { task, actor } = await requireMaterialTaskActor(ctx, input.taskId);
+      const previous = await db.select({ inventoryItemId: taskOccurrenceItems.inventoryItemId, occurrenceNumber: taskOccurrenceItems.occurrenceNumber }).from(taskOccurrenceItems).where(eq(taskOccurrenceItems.taskId, input.taskId));
       // Delete all items for this task
       await db.delete(taskOccurrenceItems).where(eq(taskOccurrenceItems.taskId, input.taskId));
+      if (previous.length) { try { await createAdditionalActivityLog({ householdId: task.householdId, memberId: actor.id, activityType: "task", action: "items_removed", description: occurrenceItemsRemoved(await getOccLang(task.householdId), previous.length, task.name), relatedItemId: task.id, metadata: { taskId: task.id, removedItems: previous } }); } catch (error) { console.error("[Beta integration] Auxiliary material metadata unavailable", error); } }
 
       return {
         success: true,
@@ -215,17 +226,13 @@ export const taskOccurrenceItemsRouter = router({
         .where(eq(taskOccurrenceItems.id, input.itemId))
         .limit(1);
 
+      if (!occurrenceItem) throw new TRPCError({ code: "NOT_FOUND" });
+      const { actor: member } = await requireMaterialTaskActor(ctx, occurrenceItem.taskId);
       // Delete the item
       await db.delete(taskOccurrenceItems).where(eq(taskOccurrenceItems.id, input.itemId));
 
       // Create activity log entry
       if (occurrenceItem) {
-        const [member] = await db
-          .select({ id: householdMembers.id })
-          .from(householdMembers)
-          .where(eq(householdMembers.userId, ctx.user!.id))
-          .limit(1);
-
         if (member) {
             const occRemLang = await getOccLang(occurrenceItem.householdId ?? 0);
             await createActivityLog({
@@ -270,6 +277,13 @@ export const taskOccurrenceItemsRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database connection failed" });
 
+      const [existing] = await db.select().from(taskOccurrenceItems).where(eq(taskOccurrenceItems.id, input.itemId)).limit(1);
+      if (!existing) throw new TRPCError({ code: "NOT_FOUND" });
+      const { task, actor } = await requireMaterialTaskActor(ctx, existing.taskId);
+      if (input.borrowRequestId != null) {
+        const [request] = await db.select().from(borrowRequests).where(eq(borrowRequests.id, input.borrowRequestId)).limit(1);
+        if (!request || request.borrowerHouseholdId !== task.householdId || request.inventoryItemId !== existing.inventoryItemId) throw new TRPCError({ code: "FORBIDDEN" });
+      }
       // Build update object
       const updateData: any = {};
       if (input.borrowStartDate !== undefined) {
@@ -294,6 +308,7 @@ export const taskOccurrenceItemsRouter = router({
         .set(updateData)
         .where(eq(taskOccurrenceItems.id, input.itemId));
 
+      if (Object.keys(updateData).length) { try { await createAdditionalActivityLog({ householdId: task.householdId, memberId: actor.id, activityType: "task", action: "item_borrow_updated", description: occurrenceItemBorrowUpdated(await getOccLang(task.householdId), `#${existing.inventoryItemId}`, task.name), relatedItemId: task.id, metadata: { taskId: task.id, occurrenceNumber: existing.occurrenceNumber, inventoryItemId: existing.inventoryItemId, before: { borrowStartDate: existing.borrowStartDate, borrowEndDate: existing.borrowEndDate, borrowStatus: existing.borrowStatus, borrowRequestId: existing.borrowRequestId, notes: existing.notes }, after: updateData } }); } catch (error) { console.error("[Beta integration] Auxiliary material metadata unavailable", error); } }
       return {
         success: true,
         message: "Ausleih-Details aktualisiert",

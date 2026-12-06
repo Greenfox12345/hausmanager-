@@ -1,6 +1,6 @@
 import { z } from "zod";
 import bcrypt from "bcrypt";
-import { publicProcedure, router } from "../_core/trpc";
+import { publicProcedure, protectedProcedure, router } from "../_core/trpc";
 import {
   createHousehold,
   getHouseholdByName,
@@ -11,9 +11,14 @@ import {
   getAllHouseholds,
   getActivityHistory,
   getDb,
+  getMemberStatistics,
+  betaActivityVisibilityCondition,
 } from "../db";
 import { activityHistory } from "../../drizzle/schema";
 import { and, eq } from "drizzle-orm";
+import { requireBetaMember } from "../betaAccess";
+import { reduceActivityForBeta } from "../../shared/betaActivityVisibility";
+import { requireActivityActor } from "../beta-integration.activities.access";
 
 const SALT_ROUNDS = 10;
 
@@ -84,7 +89,10 @@ export const authRouter = router({
   // Get household members
   getHouseholdMembers: publicProcedure
     .input(z.object({ householdId: z.number() }))
-    .query(async ({ input }) => {
+    .query(async ({ input, ctx }) => {
+      // Ordinary details need an active own proof, never a Beta preference.
+      // Reuse the normal actor contract to preserve the tenant-bound demo path.
+      await requireActivityActor(ctx, input);
       const members = await getHouseholdMembers(input.householdId);
       return members.map(m => ({
         id: m.id,
@@ -162,11 +170,12 @@ export const authRouter = router({
   // Get current member info
   getMemberInfo: publicProcedure
     .input(z.object({ memberId: z.number() }))
-    .query(async ({ input }) => {
+    .query(async ({ input, ctx }) => {
       const member = await getHouseholdMemberById(input.memberId);
       if (!member) {
         throw new Error("Member not found");
       }
+      await requireActivityActor(ctx, { householdId: member.householdId, memberId: input.memberId });
 
       return {
         id: member.id,
@@ -204,6 +213,13 @@ export const authRouter = router({
       return { memberId, memberName: input.memberName };
     }),
 
+  getMemberStatistics: protectedProcedure
+    .input(z.object({ householdId: z.number().int().positive(), memberId: z.number().int().positive().optional() }))
+    .query(async ({ ctx, input }) => {
+      await requireBetaMember(ctx, input);
+      return getMemberStatistics(input.householdId);
+    }),
+
   // Get activity history for household
   getActivityHistory: publicProcedure
     .input(z.object({ 
@@ -211,19 +227,30 @@ export const authRouter = router({
       limit: z.number().optional(),
       offset: z.number().optional(),
       activityId: z.number().int().positive().optional(),
+      betaDetailsRequested: z.boolean().optional(),
       activityType: z.enum(["shopping", "task", "project", "member", "inventory", "calendar", "borrow", "other"]).optional(),
     }))
-    .query(async ({ input }) => {
+    .query(async ({ input, ctx }) => {
+      await requireActivityActor(ctx, { householdId: input.householdId });
+      // This remains a normal API. Failed Beta/membership proof only hides new
+      // additions; normal task/project/balance records keep their existing semantics.
+      let verifiedBetaEnabled = false;
+      try {
+        await requireBetaMember(ctx, { householdId: input.householdId });
+        // false is only an additional client-side revocation, never authorization.
+        verifiedBetaEnabled = input.betaDetailsRequested !== false;
+      } catch { /* fail closed for additional details, not for the normal history */ }
       const requestedActivityId = input.activityId;
       const specificActivity = requestedActivityId
         ? await (async () => {
             const db = await getDb();
             if (!db) throw new Error("Datenbank nicht verfügbar");
-            return db.select().from(activityHistory).where(and(eq(activityHistory.id, requestedActivityId), eq(activityHistory.householdId, input.householdId))).limit(1);
+            const rows = await db.select().from(activityHistory).where(and(eq(activityHistory.id, requestedActivityId), eq(activityHistory.householdId, input.householdId), betaActivityVisibilityCondition(verifiedBetaEnabled))).limit(1);
+            return rows.map(activity => reduceActivityForBeta(activity, verifiedBetaEnabled)).filter((activity): activity is NonNullable<typeof activity> => activity !== null);
           })()
         : null;
       const historyResult = specificActivity === null
-        ? await getActivityHistory(input.householdId, input.limit || 30, input.offset || 0, input.activityType)
+        ? await getActivityHistory(input.householdId, input.limit || 30, input.offset || 0, input.activityType, verifiedBetaEnabled)
         : { activities: specificActivity, total: specificActivity.length };
       const { activities, total } = historyResult;
       

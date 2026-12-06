@@ -78,7 +78,8 @@
     "detailsPlaceholder": "商品详情（可选）",
     "notes": "商品详情（可选）",
     "category": "类别",
-    "title": "购物项目"
+    "title": "购物项目",
+    "noCategory": "无类别"
   },
   "taskItems": {
     "frequency": {

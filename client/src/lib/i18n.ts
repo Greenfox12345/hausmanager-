@@ -35,6 +35,7 @@ export const NAMESPACES = [
   "units",
   "plankiste",
   "balance",
+  "garden",
 ] as const;
 
 i18n

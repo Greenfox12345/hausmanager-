@@ -4013,3 +4013,22 @@ Nachweise: Migration 0064 ergänzt ausschließlich die optionale JSON-Referenzsp
 - [x] Datenbankfreie Router-/Rechentests, TypeScript, i18n, Produktionsbuild und reale lokale Browserprüfung mit ausschließlich Mockdaten abschließen; temporären Einstieg entfernen und Checkpoint sichern.
 
 Nachweise: ausschließlich additive Migration 0065 für `balance_settlements`, Tabellenstruktur, DECIMAL(12,2), DATETIME(3), Unique-UUID und Haushalts-FK/Indizes bestätigt; keine Bestandsdaten verändert. 753 datenbankfreie Tests in 64 Dateien einschließlich 70 neuer Ausgleichs-Router-/Rechen-/Sprachtests, TypeScript, i18n und Produktionsbuild erfolgreich. 46/46 echte lokale Chromium-Prüfungen auf 360×800 und Desktop: sieben Sprachen, Teilzahlung/Überzahlung/Rückzahlung, Abbruch, Mehrfachklick, verlorene Antwort, geänderter Wiederholungsbetrag ohne Doppelbuchung, Rücknahme mit Nachfrage/Fehler, Refetchfehler, unveränderte Ausgaben und Verlaufsmomentaufnahmen. Null echte API-Anfragen oder Testdatensätze. Temporärer UI-Einstieg entfernt, main.tsx unverändert, lokaler Testserver beendet.
+
+## Persönliche Beta-Integration aus Haushaltsmanager Copy (2026-12-06)
+
+- [x] Laufenden Bilanz-Ausgleich vollständig prüfen und vor Integration sichern: Checkpoint `36eb9140`.
+- [x] Quellarchiv sicher außerhalb des Projekts entpacken; 1.072 Snapshot-Dateien vollständig SHA256-/größengeprüft, 154 Änderungen bestätigt.
+- [x] Alle 154 Änderungen gegen Basis und Ziel klassifizieren; Zielneuerungen schützen und konfliktfreie Schreibzuständigkeiten dokumentieren.
+- [x] Persönliche serverseitige Beta-Einstellung Standard AUS und sieben-sprachiger Profil-Schalter; Zugriffskontrollen für neue APIs, Routen, Navigation, Widgets und Queries.
+- [x] Profi-Lager einschließlich Barcodes, Bestände, Bewegungen, Inventur, Chargen, Planung, Preise, Etiketten und Export integrieren.
+- [x] Garten, Pflanzenenzyklopädie und Beetplan einschließlich Einzelpflanze/Kräuterfläche/Feldabschnitt integrieren.
+- [x] Spätere Aktivitäten-/Benachrichtigungsarbeit, Mitgliederstatistik, Foto-Synchronisierung und Einkaufs-Erstellerprüfung konfliktbewusst integrieren.
+- [x] Tatsächliches Zieldelta sicher neu migrieren; Quelljournal/Snapshots nicht kopieren, historische Flächenmaße datenbewahrend übernehmen.
+- [x] Beta aus/ein/ladend, direkte Routen/API, zwei Personen, Profilwechsel, Ausschalten/Wiedereinschalten und Datenerhalt prüfen.
+- [x] Beetplan-Prüfmatrix und mobile Bedienung; Aufgabenrechte/Vorschläge sowie reguläres Inventar/Bilanz bei Beta AUS absichern.
+- [x] Sieben Sprachen, TypeScript, datenbankfreie Standardtests und Produktionsbuild prüfen; temporäre Testeingänge entfernen.
+- [x] Zielseitigen Integrationscheckpoint nach erfolgreichen Prüfungen sichern. Keine ungeprüfte Veröffentlichung.
+
+Plan und Nachweise: `docs/beta-integration-plan.md`. Die historischen offenen Aufgaben bleiben außerhalb dieses Auftrags.
+
+Endnachweise: 2020 datenbankfreie Tests in 115 Dateien, TypeScript ohne Fehler, i18n und Produktionsbuild erfolgreich; 71/71 echte lokale Chromium-Prüfungen ohne reale API-Aufrufe. Migration 0066 vollständig angewendet und mit 1308 realen Strukturprüfungen bestätigt; alle Altstrukturen erhalten. Node 24.23.0 dokumentiert. Keine produktive Veröffentlichung.

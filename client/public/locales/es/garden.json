@@ -1,0 +1,236 @@
+{
+  "actions": {
+    "addPlanting": "Añadir plantación",
+    "archiveBed": "Archivar bancal",
+    "editBed": "Editar bancal",
+    "newBed": "Nuevo bancal",
+    "newPlant": "Crear planta",
+    "restoreBed": "Restaurar bancal",
+    "seedStarter": "Crear plantas iniciales"
+  },
+  "beds": {
+    "description": "Bancales de suelo, elevados, de hügelkultur y de permacultura.",
+    "noDimensions": "Medidas pendientes",
+    "plantings_one": "{{count}} plantación",
+    "plantings_other": "{{count}} plantaciones",
+    "title": "Mis bancales",
+    "plantings": "Plantaciones"
+  },
+  "care": {
+    "add": "Tarea",
+    "description": "Tareas abiertas de los próximos 14 días.",
+    "dialogTitle": "Crear tarea de cuidado",
+    "due": "Fecha límite",
+    "empty": "No hay tareas de cuidado actualmente.",
+    "general": "Cuidado general",
+    "taskTitle": "Tarea",
+    "taskType": "Tipo de tarea",
+    "title": "Próximos cuidados"
+  },
+  "careTypes": {
+    "fertilize": "Abonar",
+    "harvest": "Cosechar",
+    "mulch": "Acolchar",
+    "observe": "Observar",
+    "plant": "Plantar",
+    "sow": "Sembrar",
+    "water": "Regar",
+    "weed": "Desherbar"
+  },
+  "companion": {
+    "avoid": "Planificar por separado",
+    "beneficial": "Combinación favorable",
+    "neutral": "Observar localmente",
+    "none": "Aún no hay notas para esta combinación.",
+    "title": "Notas de asociación"
+  },
+  "dialogs": {
+    "bed": {
+      "description": "Describe la ubicación y estructura del bancal.",
+      "editTitle": "Editar bancal",
+      "title": "Crear bancal"
+    },
+    "plant": {
+      "title": "Crear planta"
+    },
+    "planting": {
+      "description": "Elige la planta y sus datos. Después de crearla, colócala directamente en el plano del bancal.",
+      "title": "Planificar plantación"
+    }
+  },
+  "empty": {
+    "description": "Crea tu primer bancal y planifica las plantaciones paso a paso.",
+    "title": "Haz crecer tu jardín"
+  },
+  "encyclopedia": {
+    "addCompanion": "Añadir cultivo asociado",
+    "addDetails": "Añade datos al perfil para planificar mejor.",
+    "addPhoto": "Añadir foto",
+    "allSun": "Todas las necesidades de luz",
+    "allTypes": "Todos los tipos de planta",
+    "averageDefaults": "valores estándar medios",
+    "botanicalFamily": "Familia botánica",
+    "categoryVaries": "Los valores del perfil se mantienen en las subcategorías porque pueden variar.",
+    "chooseCompanion": "Elegir planta",
+    "companions": "Cultivos asociados",
+    "createTitle": "Crear perfil de planta",
+    "days": "días",
+    "description": "Busca y mantiene perfiles de plantas para planificar tu jardín.",
+    "editTitle": "Editar perfil de planta",
+    "editorDescription": "Registra ubicación, madurez y periodos estacionales de esta planta.",
+    "emptyDescription": "Ajusta la búsqueda o crea tu propio perfil de planta.",
+    "emptyTitle": "No se encontraron plantas",
+    "harvest": "Cosecha",
+    "harvestMonths": "Meses de cosecha",
+    "maturity": "Madurez",
+    "maturityEndDays": "Días hasta la última cosecha",
+    "maturityStartDays": "Días hasta la primera cosecha",
+    "minimumHeight": "Altura mínima",
+    "newProfile": "Crear perfil",
+    "newSubcategory": "Crear subcategoría",
+    "noCompanions": "Aún no hay notas de cultivos asociados para este perfil.",
+    "noFamily": "Familia botánica pendiente",
+    "noParent": "Sin categoría superior",
+    "parentCategory": "Categoría superior",
+    "planting": "Plantación",
+    "plantingMonths": "Meses de plantación",
+    "preferredSun": "Necesidad de luz",
+    "profileDescription": "Necesidades de ubicación, madurez y cultivos asociados de un vistazo.",
+    "profileText": "Descripción del perfil",
+    "search": "Buscar plantas",
+    "soilRequirements": "Necesidades del suelo",
+    "sowing": "Siembra",
+    "sowingMonths": "Meses de siembra",
+    "subcategories": "Subcategorías ({{count}})",
+    "title": "Enciclopedia de plantas",
+    "waterNeeds": "Necesidad de agua",
+    "minimumArea": "Superficie mínima"
+  },
+  "filters": {
+    "active": "Bancales activos",
+    "allStatus": "Todos los estados",
+    "allSun": "Toda la luz",
+    "allTypes": "Todos los bancales",
+    "archived": "Bancales archivados",
+    "empty": "No hay bancales con estos filtros.",
+    "location": "Filtrar ubicación"
+  },
+  "form": {
+    "careNotes": "Notas de cuidado",
+    "choosePlant": "Elegir planta",
+    "displayName": "Nombre mostrado",
+    "fieldSection": "Sección de cultivo",
+    "firstHarvestDays": "Días hasta la primera cosecha",
+    "footprint": "Superficie y posición",
+    "footprintHeight": "Fondo (cm)",
+    "footprintKind": "Representación",
+    "footprintWidth": "Ancho (cm)",
+    "harvestDate": "Cosecha prevista",
+    "harvestPreview": "Calculado automáticamente",
+    "harvestWindow": "Periodo de cosecha",
+    "height": "Altura (cm)",
+    "herbArea": "Zona de hierbas",
+    "lastHarvestDays": "Días hasta la última cosecha",
+    "length": "Largo (cm)",
+    "lengthSpacing": "Distancia en la fila (cm)",
+    "location": "Ubicación",
+    "name": "Nombre",
+    "notes": "Notas",
+    "permaculture": "Notas de permacultura",
+    "plannedDate": "Fecha planificada",
+    "plant": "Planta",
+    "plantType": "Tipo de planta",
+    "plantedDate": "Fecha de plantación",
+    "positionX": "Posición X (cm)",
+    "positionY": "Posición Y (cm)",
+    "quantity": "Cantidad",
+    "rowSpacing": "Distancia entre filas (cm)",
+    "singlePlant": "Planta individual",
+    "soil": "Suelo y estructura",
+    "spacing": "Distancia (cm)",
+    "status": "Estado",
+    "sun": "Exposición solar",
+    "type": "Tipo de bancal",
+    "width": "Ancho (cm)"
+  },
+  "permaculture": {
+    "description": "Planifica diversidad, observa tu ubicación y adapta las recomendaciones a tu experiencia.",
+    "notes": "Tus notas de permacultura",
+    "title": "Permacultura consciente"
+  },
+  "plan": {
+    "actualArea": "Superficie",
+    "analysisMode": "Modo de análisis",
+    "area": "Zona de hierbas",
+    "canvasTitle": "Plano visual del bancal",
+    "confirmDelete": "Eliminar plantación",
+    "confirmDeleteDescription": "La plantación se eliminará definitivamente de este bancal.",
+    "confirmDeleteTitle": "¿Eliminar la plantación?",
+    "confirmRevert": "Marcar como planificada",
+    "confirmRevertDescription": "La planta volverá a marcarse como planificada y podrá reposicionarse en el bancal.",
+    "confirmRevertTitle": "¿Restablecer la plantación?",
+    "coordinates": "Coordenada",
+    "empty": "Aún no hay plantas planificadas.",
+    "fixedPosition": "Las plantas plantadas quedan fijas en el bancal.",
+    "harvest": "Cosecha",
+    "minimumArea": "Superficie mínima",
+    "noDimensions": "Indica el largo y el ancho del bancal para usar el plano a escala.",
+    "positionAfterAdding": "Después puedes indicar su posición directamente en el plano.",
+    "quantity_one": "{{count}} planta",
+    "quantity_other": "{{count}} plantas",
+    "resizeHandle": "Ajustar superficie",
+    "resizeHint": "Arrastra las esquinas para ajustar la superficie.",
+    "size": "Tamaño",
+    "title": "Plan de plantación",
+    "rotate45": "Girar 45°"
+  },
+  "plantTypes": {
+    "flower": "Flor",
+    "fruit": "Fruta",
+    "green_manure": "Abono verde",
+    "herb": "Hierba",
+    "other": "Otro",
+    "vegetable": "Hortaliza"
+  },
+  "season": {
+    "description": "Siembra, plantación y cosecha para el mes seleccionado.",
+    "empty": "No hay indicaciones estacionales para este mes.",
+    "title": "Calendario estacional"
+  },
+  "status": {
+    "harvested": "Cosechado",
+    "planned": "Planificado",
+    "planted": "Plantado",
+    "removed": "Retirado",
+    "sown": "Sembrado"
+  },
+  "subtitle": "Planifica bancales, plantaciones y cuidados de forma clara.",
+  "sun": {
+    "flexible": "Adaptable",
+    "full_sun": "Pleno sol",
+    "partial_sun": "Semisombra",
+    "shade": "Sombra"
+  },
+  "title": "Gestión de bancales",
+  "toasts": {
+    "bedCreated": "Bancal creado.",
+    "bedUpdated": "Bancal actualizado.",
+    "careAdded": "Tarea de cuidado creada.",
+    "inputReset": "Entrada restablecida",
+    "plantCreated": "Planta creada.",
+    "plantingAdded": "Plantación planificada.",
+    "plantingDeleted": "Plantación eliminada.",
+    "starterSeeded": "Las plantas iniciales están listas."
+  },
+  "types": {
+    "ground": "Bancal de suelo",
+    "hugelkultur": "Bancal de hügelkultur",
+    "permaculture": "Bancal de permacultura",
+    "raised": "Bancal elevado"
+  },
+  "water": {
+    "high": "Mucha agua",
+    "low": "Poca agua",
+    "medium": "Necesidad media de agua"
+  }
+}

@@ -29,6 +29,11 @@ interface CreateNotificationParams {
   dedupeKey?: string;
 }
 
+export function shouldCreateNotification(type: NotificationType, preferences?: Partial<Pick<typeof notificationPreferences.$inferSelect, "enableTaskAssigned" | "enableTaskDue" | "enableTaskCompleted" | "enableComments">>): boolean {
+  const key = type === "task_assigned" ? "enableTaskAssigned" : type === "task_due" ? "enableTaskDue" : type === "task_completed" ? "enableTaskCompleted" : type === "comment_added" ? "enableComments" : null;
+  return !key || preferences?.[key] !== false;
+}
+
 /** Simple multilingual helper */
 function nt(lang: NotifLang, de: string, en: string, es: string, fr: string, zh: string, tr: string, ar: string): string {
   if (lang === "en") return en;
@@ -79,7 +84,8 @@ export async function createNotification(params: CreateNotificationParams) {
         eq(notificationPreferences.memberId, memberId),
       ))
       .limit(1);
-    if (preferences && !preferences.enabled) return;
+    const key = type === "task_assigned" ? "enableTaskAssigned" : type === "task_due" ? "enableTaskDue" : type === "task_completed" ? "enableTaskCompleted" : "enableComments";
+    if (!shouldCreateNotification(type, preferences ? { [key]: preferences.enabled } : undefined)) return;
   }
 
   if (dedupeKey) {

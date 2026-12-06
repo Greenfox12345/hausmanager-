@@ -21,7 +21,7 @@ import type { PlanBagSnapshot } from "../../../drizzle/schema";
 
 export default function HouseholdSelection() {
   const [, setLocation] = useLocation();
-  const { setCurrentHousehold, token, user: authUser, isLoading: authLoading } = useUserAuth();
+  const { setCurrentHousehold, logout, token, user: authUser, isLoading: authLoading } = useUserAuth();
   const { t } = useTranslation(["auth", "common", "plankiste"]);
   const [currentLang, setCurrentLang] = useState<SupportedLanguageCode>(getCurrentLanguage());
 
@@ -137,10 +137,7 @@ export default function HouseholdSelection() {
   };
 
   const handleLogout = () => {
-    localStorage.removeItem("auth_token");
-    localStorage.removeItem("current_household");
-    localStorage.removeItem("household");
-    localStorage.removeItem("member");
+    logout();
     toast.success(t("auth:logout.success", "Abgemeldet"));
     setLocation("/login");
   };
@@ -213,7 +210,7 @@ export default function HouseholdSelection() {
               <div className="flex items-center gap-3">
                 <div className="h-12 w-12 rounded-full bg-blue-600 flex items-center justify-center overflow-hidden">
                   {(currentUser as any).profileImageUrl ? (
-                    <img src={(currentUser as any).profileImageUrl} alt={currentUser.name} className="h-full w-full object-cover" />
+                    <img src={(currentUser as any).profileImageUrl} alt={currentUser.name || ""} className="h-full w-full object-cover" />
                   ) : (
                     <User className="h-6 w-6 text-white" />
                   )}

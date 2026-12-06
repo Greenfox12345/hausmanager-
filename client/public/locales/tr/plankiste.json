@@ -78,7 +78,8 @@
     "detailsPlaceholder": "Ürün detayları (isteğe bağlı)",
     "notes": "Ürün detayları (isteğe bağlı)",
     "category": "Kategori",
-    "title": "Alışveriş öğeleri"
+    "title": "Alışveriş öğeleri",
+    "noCategory": "Kategori yok"
   },
   "taskItems": {
     "frequency": {

@@ -1,4 +1,4 @@
-import { int, bigint, mysqlEnum, mysqlTable, text, mediumtext, timestamp, varchar, boolean, datetime, json, decimal, index } from "drizzle-orm/mysql-core";
+import { int, bigint, mysqlEnum, mysqlTable, text, mediumtext, timestamp, varchar, boolean, datetime, json, decimal, index, uniqueIndex, foreignKey } from "drizzle-orm/mysql-core";
 import { relations, sql } from "drizzle-orm";
 
 /**
@@ -13,12 +13,15 @@ export const users = mysqlTable("users", {
   profileImageUrl: text("profileImageUrl"),
   loginMethod: varchar("loginMethod", { length: 64 }).default("email").notNull(),
   role: mysqlEnum("role", ["user", "admin"]).default("user").notNull(),
+  /** Persönliche Zusatzfunktionen: ausschließlich explizites serverseitiges Opt-in. */
+  betaEnabled: boolean("betaEnabled").default(false).notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
   lastSignedIn: timestamp("lastSignedIn").defaultNow().notNull(),
 });
 
-export type User = typeof users.$inferSelect;
+// Normale Authprojektionen laden das neue Feld absichtlich nicht (unapplied Schema).
+export type User = Omit<typeof users.$inferSelect, "betaEnabled"> & { betaEnabled?: boolean };
 export type InsertUser = typeof users.$inferInsert;
 
 /**
@@ -239,7 +242,7 @@ export const shoppingItems = mysqlTable("shopping_items", {
   name: varchar("name", { length: 255 }).notNull(),
   categoryId: int("categoryId").references(() => shoppingCategories.id, { onDelete: "set null" }),
   details: mediumtext("details"),
-  photoUrls: json("photoUrls").$type<string[] | {url: string, filename: string}[]>().default([]),
+  photoUrls: json("photoUrls").$type<string[] | {url: string, filename: string}[]>().$defaultFn(() => []),
   notes: text("notes"), // Nur für alte Clients; neue Schreibpfade führen den Text in details zusammen.
   isCompleted: boolean("isCompleted").default(false).notNull(),
   neededBy: bigint("neededBy", { mode: "number" }), // Optional: Unix-Timestamp (ms) – "Gebraucht bis"-Datum
@@ -474,7 +477,7 @@ export const inventoryItems = mysqlTable("inventory_items", {
   name: varchar("name", { length: 255 }).notNull(),
   details: mediumtext("details"),
   categoryId: int("categoryId").references(() => shoppingCategories.id, { onDelete: "set null" }),
-  photoUrls: json("photoUrls").$type<string[] | {url: string, filename: string}[]>().default([]),
+  photoUrls: json("photoUrls").$type<string[] | {url: string, filename: string}[]>().$defaultFn(() => []),
   ownershipType: mysqlEnum("ownershipType", ["personal", "household"]).default("household").notNull(),
   /**
    * Visibility controls who can see and borrow this item:
@@ -492,6 +495,405 @@ export const inventoryItems = mysqlTable("inventory_items", {
 
 export type InventoryItem = typeof inventoryItems.$inferSelect;
 export type InsertInventoryItem = typeof inventoryItems.$inferInsert;
+
+/**
+ * Garden beds – a household can plan conventional beds, raised beds, hugelkultur
+ * beds and permaculture areas with their individual dimensions and microclimate.
+ */
+export const gardenBeds = mysqlTable("garden_beds", {
+  id: int("id").autoincrement().primaryKey(),
+  householdId: int("householdId").notNull(),
+  name: varchar("name", { length: 160 }).notNull(),
+  bedType: mysqlEnum("bedType", ["ground", "raised", "hugelkultur", "permaculture"]).notNull(),
+  lengthCm: int("lengthCm"),
+  widthCm: int("widthCm"),
+  heightCm: int("heightCm"),
+  sunExposure: mysqlEnum("sunExposure", ["full_sun", "partial_sun", "shade"]).default("partial_sun").notNull(),
+  soilDescription: text("soilDescription"),
+  locationDescription: varchar("locationDescription", { length: 255 }),
+  permacultureNotes: text("permacultureNotes"),
+  isArchived: boolean("isArchived").default(false).notNull(),
+  createdBy: int("createdBy"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (table) => [
+  uniqueIndex("garden_beds_household_name_unique").on(table.householdId, table.name),
+  foreignKey({ name: "gardenBeds_householdId_fk", columns: [table.householdId], foreignColumns: [households.id] }).onDelete("cascade"),
+  foreignKey({ name: "gardenBeds_createdBy_fk", columns: [table.createdBy], foreignColumns: [householdMembers.id] }).onDelete("set null"),
+]);
+
+export type GardenBed = typeof gardenBeds.$inferSelect;
+export type InsertGardenBed = typeof gardenBeds.$inferInsert;
+
+/** Plant profiles are deliberately household-owned, so gardeners can model varieties and local notes. */
+export const gardenPlants = mysqlTable("garden_plants", {
+  id: int("id").autoincrement().primaryKey(),
+  householdId: int("householdId").notNull(),
+  parentPlantId: int("parentPlantId"),
+  name: varchar("name", { length: 160 }).notNull(),
+  botanicalFamily: varchar("botanicalFamily", { length: 120 }),
+  plantType: mysqlEnum("plantType", ["vegetable", "herb", "flower", "fruit", "green_manure", "other"]).default("vegetable").notNull(),
+  description: text("description"),
+  photoUrl: text("photoUrl"),
+  preferredSun: mysqlEnum("preferredSun", ["full_sun", "partial_sun", "shade", "flexible"]),
+  soilRequirements: text("soilRequirements"),
+  waterNeeds: mysqlEnum("waterNeeds", ["low", "medium", "high"]),
+  minimumAreaCm2: int("minimumAreaCm2"),
+  minimumWidthCm: int("minimumWidthCm"),
+  minimumLengthCm: int("minimumLengthCm"),
+  maturityStartDays: int("maturityStartDays"),
+  maturityEndDays: int("maturityEndDays"),
+  sowingMonths: json("sowingMonths").$type<number[]>().$defaultFn(() => []),
+  plantingMonths: json("plantingMonths").$type<number[]>().$defaultFn(() => []),
+  harvestMonths: json("harvestMonths").$type<number[]>().$defaultFn(() => []),
+  careNotes: text("careNotes"),
+  createdBy: int("createdBy"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (table) => [
+  uniqueIndex("garden_plants_household_name_unique").on(table.householdId, table.name),
+  foreignKey({ name: "gardenPlants_householdId_fk", columns: [table.householdId], foreignColumns: [households.id] }).onDelete("cascade"),
+  foreignKey({ name: "gardenPlants_parentPlantId_fk", columns: [table.parentPlantId], foreignColumns: [table.id] }).onDelete("set null"),
+  foreignKey({ name: "gardenPlants_createdBy_fk", columns: [table.createdBy], foreignColumns: [householdMembers.id] }).onDelete("set null"),
+]);
+
+export type GardenPlant = typeof gardenPlants.$inferSelect;
+
+export const gardenPlantings = mysqlTable("garden_plantings", {
+  id: int("id").autoincrement().primaryKey(),
+  householdId: int("householdId").notNull(),
+  gardenBedId: int("gardenBedId").notNull(),
+  gardenPlantId: int("gardenPlantId").notNull(),
+  displayName: varchar("displayName", { length: 255 }),
+  quantity: int("quantity").default(1).notNull(),
+  positionX: int("positionX"),
+  positionY: int("positionY"),
+  footprintKind: mysqlEnum("footprintKind", ["plant", "area", "field"]).default("plant").notNull(),
+  footprintWidthCm: int("footprintWidthCm"),
+  footprintHeightCm: int("footprintHeightCm"),
+  footprintAreaCm2: int("footprintAreaCm2"),
+  rowSpacingCm: int("rowSpacingCm"),
+  lengthSpacingCm: int("lengthSpacingCm"),
+  rotationDegrees: int("rotationDegrees").default(0).notNull(),
+  plantedAt: timestamp("plantedAt"),
+  plannedFor: timestamp("plannedFor"),
+  harvestStartDays: int("harvestStartDays"),
+  harvestEndDays: int("harvestEndDays"),
+  firstHarvestAt: timestamp("firstHarvestAt"),
+  expectedHarvestAt: timestamp("expectedHarvestAt"),
+  status: mysqlEnum("status", ["planned", "sown", "planted", "harvested", "removed"]).default("planned").notNull(),
+  notes: text("notes"),
+  createdBy: int("createdBy"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (table) => [
+  foreignKey({ name: "gardenPlantings_householdId_fk", columns: [table.householdId], foreignColumns: [households.id] }).onDelete("cascade"),
+  foreignKey({ name: "gardenPlantings_gardenBedId_fk", columns: [table.gardenBedId], foreignColumns: [gardenBeds.id] }).onDelete("cascade"),
+  foreignKey({ name: "gardenPlantings_gardenPlantId_fk", columns: [table.gardenPlantId], foreignColumns: [gardenPlants.id] }).onDelete("cascade"),
+  foreignKey({ name: "gardenPlantings_createdBy_fk", columns: [table.createdBy], foreignColumns: [householdMembers.id] }).onDelete("set null"),
+]);
+
+export type GardenPlanting = typeof gardenPlantings.$inferSelect;
+
+/** Compatibility rules may be adapted per household without forcing universal gardening claims. */
+export const gardenCompanionRules = mysqlTable("garden_companion_rules", {
+  id: int("id").autoincrement().primaryKey(),
+  householdId: int("householdId").notNull(),
+  sourcePlantId: int("sourcePlantId").notNull(),
+  targetPlantId: int("targetPlantId").notNull(),
+  relation: mysqlEnum("relation", ["beneficial", "avoid", "neutral"]).notNull(),
+  note: text("note"),
+  createdBy: int("createdBy"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex("garden_companion_rule_unique").on(table.householdId, table.sourcePlantId, table.targetPlantId),
+  foreignKey({ name: "gardenCompanionRules_householdId_fk", columns: [table.householdId], foreignColumns: [households.id] }).onDelete("cascade"),
+  foreignKey({ name: "gardenCompanionRules_sourcePlantId_fk", columns: [table.sourcePlantId], foreignColumns: [gardenPlants.id] }).onDelete("cascade"),
+  foreignKey({ name: "gardenCompanionRules_targetPlantId_fk", columns: [table.targetPlantId], foreignColumns: [gardenPlants.id] }).onDelete("cascade"),
+  foreignKey({ name: "gardenCompanionRules_createdBy_fk", columns: [table.createdBy], foreignColumns: [householdMembers.id] }).onDelete("set null"),
+]);
+
+export const gardenCareTasks = mysqlTable("garden_care_tasks", {
+  id: int("id").autoincrement().primaryKey(),
+  householdId: int("householdId").notNull(),
+  gardenBedId: int("gardenBedId"),
+  gardenPlantingId: int("gardenPlantingId"),
+  taskType: mysqlEnum("taskType", ["sow", "plant", "water", "mulch", "fertilize", "weed", "harvest", "observe"]).notNull(),
+  title: varchar("title", { length: 255 }).notNull(),
+  dueDate: timestamp("dueDate"),
+  isCompleted: boolean("isCompleted").default(false).notNull(),
+  notes: text("notes"),
+  createdBy: int("createdBy"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (table) => [
+  foreignKey({ name: "gardenCareTasks_householdId_fk", columns: [table.householdId], foreignColumns: [households.id] }).onDelete("cascade"),
+  foreignKey({ name: "gardenCareTasks_gardenBedId_fk", columns: [table.gardenBedId], foreignColumns: [gardenBeds.id] }).onDelete("cascade"),
+  foreignKey({ name: "gardenCareTasks_gardenPlantingId_fk", columns: [table.gardenPlantingId], foreignColumns: [gardenPlantings.id] }).onDelete("cascade"),
+  foreignKey({ name: "gardenCareTasks_createdBy_fk", columns: [table.createdBy], foreignColumns: [householdMembers.id] }).onDelete("set null"),
+]);
+
+/** Month-based care recommendations complement manual care tasks and seasonal sowing plans. */
+export const gardenSeasonalCareRules = mysqlTable("garden_seasonal_care_rules", {
+  id: int("id").autoincrement().primaryKey(),
+  householdId: int("householdId").notNull(),
+  gardenPlantId: int("gardenPlantId"),
+  taskType: mysqlEnum("taskType", ["water", "mulch", "fertilize", "weed", "observe"]).notNull(),
+  months: json("months").$type<number[]>().$defaultFn(() => []),
+  title: varchar("title", { length: 255 }).notNull(),
+  notes: text("notes"),
+  createdBy: int("createdBy"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (table) => [
+  foreignKey({ name: "garden_season_rule_householdId_fk", columns: [table.householdId], foreignColumns: [households.id] }).onDelete("cascade"),
+  foreignKey({ name: "garden_season_rule_gardenPlantId_fk", columns: [table.gardenPlantId], foreignColumns: [gardenPlants.id] }).onDelete("cascade"),
+  foreignKey({ name: "garden_season_rule_createdBy_fk", columns: [table.createdBy], foreignColumns: [householdMembers.id] }).onDelete("set null"),
+]);
+
+/**
+ * Warehouse locations - physical or logical storage places within a household.
+ * Examples: pantry, cellar shelf, garage cabinet, or medication drawer.
+ */
+export const warehouseLocations = mysqlTable("warehouse_locations", {
+  id: int("id").autoincrement().primaryKey(),
+  householdId: int("householdId").notNull(),
+  parentLocationId: int("parentLocationId"),
+  name: varchar("name", { length: 120 }).notNull(),
+  description: text("description"),
+  sortOrder: int("sortOrder").default(0).notNull(),
+  isArchived: boolean("isArchived").default(false).notNull(),
+  createdBy: int("createdBy"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (table) => [
+  uniqueIndex("warehouse_locations_household_name_unique").on(table.householdId, table.name),
+  foreignKey({ name: "wh_location_householdId_fk", columns: [table.householdId], foreignColumns: [households.id] }).onDelete("cascade"),
+  foreignKey({ name: "wh_location_parentLocationId_fk", columns: [table.parentLocationId], foreignColumns: [table.id] }).onDelete("set null"),
+  foreignKey({ name: "wh_location_createdBy_fk", columns: [table.createdBy], foreignColumns: [householdMembers.id] }).onDelete("set null"),
+]);
+
+export type WarehouseLocation = typeof warehouseLocations.$inferSelect;
+export type InsertWarehouseLocation = typeof warehouseLocations.$inferInsert;
+
+/**
+ * Inventory item barcodes - accepts both product codes and internally generated labels.
+ * Codes are unique per household so a scan always resolves to exactly one inventory item.
+ */
+export const inventoryItemBarcodes = mysqlTable("inventory_item_barcodes", {
+  id: int("id").autoincrement().primaryKey(),
+  householdId: int("householdId").notNull(),
+  inventoryItemId: int("inventoryItemId").notNull(),
+  code: varchar("code", { length: 128 }).notNull(),
+  codeType: mysqlEnum("codeType", ["internal", "ean13", "ean8", "upca", "upce", "gtin", "other"]).default("other").notNull(),
+  isPrimary: boolean("isPrimary").default(false).notNull(),
+  createdBy: int("createdBy"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex("inventory_item_barcodes_household_code_unique").on(table.householdId, table.code),
+  foreignKey({ name: "item_barcode_householdId_fk", columns: [table.householdId], foreignColumns: [households.id] }).onDelete("cascade"),
+  foreignKey({ name: "item_barcode_inventoryItemId_fk", columns: [table.inventoryItemId], foreignColumns: [inventoryItems.id] }).onDelete("cascade"),
+  foreignKey({ name: "item_barcode_createdBy_fk", columns: [table.createdBy], foreignColumns: [householdMembers.id] }).onDelete("set null"),
+]);
+
+export type InventoryItemBarcode = typeof inventoryItemBarcodes.$inferSelect;
+export type InsertInventoryItemBarcode = typeof inventoryItemBarcodes.$inferInsert;
+
+/**
+ * Inventory warehouse stock - the current stock and optional reorder threshold for one item at one location.
+ * The total item quantity remains a denormalized aggregate for legacy inventory and borrowing views.
+ */
+export const inventoryWarehouseStock = mysqlTable("inventory_warehouse_stock", {
+  id: int("id").autoincrement().primaryKey(),
+  householdId: int("householdId").notNull(),
+  inventoryItemId: int("inventoryItemId").notNull(),
+  warehouseLocationId: int("warehouseLocationId").notNull(),
+  quantity: decimal("quantity", { precision: 10, scale: 3 }).default("0").notNull(),
+  minimumStock: decimal("minimumStock", { precision: 10, scale: 3 }),
+  updatedBy: int("updatedBy"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (table) => [
+  uniqueIndex("inventory_warehouse_stock_item_location_unique").on(table.inventoryItemId, table.warehouseLocationId),
+  foreignKey({ name: "wh_stock_householdId_fk", columns: [table.householdId], foreignColumns: [households.id] }).onDelete("cascade"),
+  foreignKey({ name: "wh_stock_inventoryItemId_fk", columns: [table.inventoryItemId], foreignColumns: [inventoryItems.id] }).onDelete("cascade"),
+  foreignKey({ name: "wh_stock_warehouseLocationId_fk", columns: [table.warehouseLocationId], foreignColumns: [warehouseLocations.id] }).onDelete("cascade"),
+  foreignKey({ name: "wh_stock_updatedBy_fk", columns: [table.updatedBy], foreignColumns: [householdMembers.id] }).onDelete("set null"),
+]);
+
+export type InventoryWarehouseStock = typeof inventoryWarehouseStock.$inferSelect;
+export type InsertInventoryWarehouseStock = typeof inventoryWarehouseStock.$inferInsert;
+
+/**
+ * Inventory stock movements - immutable audit log for incoming, outgoing, corrective and transfer bookings.
+ */
+export const inventoryStockMovements = mysqlTable("inventory_stock_movements", {
+  id: int("id").autoincrement().primaryKey(),
+  householdId: int("householdId").notNull(),
+  inventoryItemId: int("inventoryItemId").notNull(),
+  movementType: mysqlEnum("movementType", ["initial", "inbound", "outbound", "transfer", "correction"]).notNull(),
+  quantity: decimal("quantity", { precision: 10, scale: 3 }).notNull(),
+  sourceLocationId: int("sourceLocationId"),
+  targetLocationId: int("targetLocationId"),
+  barcodeValue: varchar("barcodeValue", { length: 128 }),
+  note: text("note"),
+  reversalOfMovementId: int("reversalOfMovementId"),
+  createdBy: int("createdBy"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex("stock_movement_reversal_of_unique").on(table.reversalOfMovementId),
+  foreignKey({ name: "stock_move_householdId_fk", columns: [table.householdId], foreignColumns: [households.id] }).onDelete("cascade"),
+  foreignKey({ name: "stock_move_inventoryItemId_fk", columns: [table.inventoryItemId], foreignColumns: [inventoryItems.id] }).onDelete("cascade"),
+  foreignKey({ name: "stock_move_sourceLocationId_fk", columns: [table.sourceLocationId], foreignColumns: [warehouseLocations.id] }).onDelete("set null"),
+  foreignKey({ name: "stock_move_targetLocationId_fk", columns: [table.targetLocationId], foreignColumns: [warehouseLocations.id] }).onDelete("set null"),
+  foreignKey({ name: "stock_move_reversalOfMovementId_fk", columns: [table.reversalOfMovementId], foreignColumns: [table.id] }).onDelete("set null"),
+  foreignKey({ name: "stock_move_createdBy_fk", columns: [table.createdBy], foreignColumns: [householdMembers.id] }).onDelete("set null"),
+]);
+
+export type InventoryStockMovement = typeof inventoryStockMovements.$inferSelect;
+export type InsertInventoryStockMovement = typeof inventoryStockMovements.$inferInsert;
+
+/**
+ * Suppliers and their article-specific conditions. Prices are kept separately in
+ * warehouse_supplier_prices so historic purchasing conditions remain auditable.
+ */
+export const warehouseSuppliers = mysqlTable("warehouse_suppliers", {
+  id: int("id").autoincrement().primaryKey(),
+  householdId: int("householdId").notNull(),
+  name: varchar("name", { length: 160 }).notNull(),
+  contactName: varchar("contactName", { length: 160 }),
+  email: varchar("email", { length: 320 }),
+  phone: varchar("phone", { length: 60 }),
+  website: varchar("website", { length: 500 }),
+  notes: text("notes"),
+  createdBy: int("createdBy"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (table) => [
+  uniqueIndex("warehouse_suppliers_household_name_unique").on(table.householdId, table.name),
+  foreignKey({ name: "warehouseSuppliers_householdId_fk", columns: [table.householdId], foreignColumns: [households.id] }).onDelete("cascade"),
+  foreignKey({ name: "warehouseSuppliers_createdBy_fk", columns: [table.createdBy], foreignColumns: [householdMembers.id] }).onDelete("set null"),
+]);
+
+export const warehouseSupplierItems = mysqlTable("warehouse_supplier_items", {
+  id: int("id").autoincrement().primaryKey(),
+  householdId: int("householdId").notNull(),
+  supplierId: int("supplierId").notNull(),
+  inventoryItemId: int("inventoryItemId").notNull(),
+  supplierSku: varchar("supplierSku", { length: 128 }),
+  productUrl: varchar("productUrl", { length: 500 }),
+  isPreferred: boolean("isPreferred").default(false).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (table) => [
+  uniqueIndex("warehouse_supplier_item_unique").on(table.supplierId, table.inventoryItemId),
+  foreignKey({ name: "wh_supplier_item_householdId_fk", columns: [table.householdId], foreignColumns: [households.id] }).onDelete("cascade"),
+  foreignKey({ name: "wh_supplier_item_supplierId_fk", columns: [table.supplierId], foreignColumns: [warehouseSuppliers.id] }).onDelete("cascade"),
+  foreignKey({ name: "wh_supplier_item_inventoryItemId_fk", columns: [table.inventoryItemId], foreignColumns: [inventoryItems.id] }).onDelete("cascade"),
+]);
+
+export const warehouseSupplierPrices = mysqlTable("warehouse_supplier_prices", {
+  id: int("id").autoincrement().primaryKey(),
+  supplierItemId: int("supplierItemId").notNull(),
+  price: decimal("price", { precision: 12, scale: 2 }).notNull(),
+  currency: varchar("currency", { length: 3 }).default("EUR").notNull(),
+  purchasedAt: datetime("purchasedAt").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  note: text("note"),
+  createdBy: int("createdBy"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (table) => [
+  foreignKey({ name: "wh_price_supplierItemId_fk", columns: [table.supplierItemId], foreignColumns: [warehouseSupplierItems.id] }).onDelete("cascade"),
+  foreignKey({ name: "wh_price_createdBy_fk", columns: [table.createdBy], foreignColumns: [householdMembers.id] }).onDelete("set null"),
+]);
+
+/**
+ * Lots track the remaining quantity of a dated batch at one storage location.
+ * Lot movements attach the immutable inventory history to the physical batch.
+ */
+export const warehouseLots = mysqlTable("warehouse_lots", {
+  id: int("id").autoincrement().primaryKey(),
+  householdId: int("householdId").notNull(),
+  inventoryItemId: int("inventoryItemId").notNull(),
+  warehouseLocationId: int("warehouseLocationId").notNull(),
+  supplierItemId: int("supplierItemId"),
+  batchNumber: varchar("batchNumber", { length: 128 }),
+  quantity: decimal("quantity", { precision: 10, scale: 3 }).default("0").notNull(),
+  receivedAt: datetime("receivedAt").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  expiresAt: datetime("expiresAt"),
+  status: mysqlEnum("status", ["active", "depleted", "expired", "archived"]).default("active").notNull(),
+  note: text("note"),
+  createdBy: int("createdBy"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (table) => [
+  foreignKey({ name: "warehouseLots_householdId_fk", columns: [table.householdId], foreignColumns: [households.id] }).onDelete("cascade"),
+  foreignKey({ name: "warehouseLots_inventoryItemId_fk", columns: [table.inventoryItemId], foreignColumns: [inventoryItems.id] }).onDelete("cascade"),
+  foreignKey({ name: "warehouseLots_warehouseLocationId_fk", columns: [table.warehouseLocationId], foreignColumns: [warehouseLocations.id] }).onDelete("cascade"),
+  foreignKey({ name: "warehouseLots_supplierItemId_fk", columns: [table.supplierItemId], foreignColumns: [warehouseSupplierItems.id] }).onDelete("set null"),
+  foreignKey({ name: "warehouseLots_createdBy_fk", columns: [table.createdBy], foreignColumns: [householdMembers.id] }).onDelete("set null"),
+]);
+
+export const warehouseLotMovements = mysqlTable("warehouse_lot_movements", {
+  id: int("id").autoincrement().primaryKey(),
+  warehouseLotId: int("warehouseLotId").notNull(),
+  stockMovementId: int("stockMovementId"),
+  quantityDelta: decimal("quantityDelta", { precision: 10, scale: 3 }).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (table) => [
+  foreignKey({ name: "wh_lot_move_warehouseLotId_fk", columns: [table.warehouseLotId], foreignColumns: [warehouseLots.id] }).onDelete("cascade"),
+  foreignKey({ name: "wh_lot_move_stockMovementId_fk", columns: [table.stockMovementId], foreignColumns: [inventoryStockMovements.id] }).onDelete("set null"),
+]);
+
+/** Guided stocktakes preserve the expected snapshot alongside a member's counted amount. */
+export const warehouseInventorySessions = mysqlTable("warehouse_inventory_sessions", {
+  id: int("id").autoincrement().primaryKey(),
+  householdId: int("householdId").notNull(),
+  name: varchar("name", { length: 160 }).notNull(),
+  status: mysqlEnum("status", ["planned", "active", "completed", "archived"]).default("planned").notNull(),
+  startedAt: datetime("startedAt"),
+  completedAt: datetime("completedAt"),
+  createdBy: int("createdBy"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (table) => [
+  foreignKey({ name: "wh_inv_session_householdId_fk", columns: [table.householdId], foreignColumns: [households.id] }).onDelete("cascade"),
+  foreignKey({ name: "wh_inv_session_createdBy_fk", columns: [table.createdBy], foreignColumns: [householdMembers.id] }).onDelete("set null"),
+]);
+
+export const warehouseInventoryEntries = mysqlTable("warehouse_inventory_entries", {
+  id: int("id").autoincrement().primaryKey(),
+  sessionId: int("sessionId").notNull(),
+  inventoryItemId: int("inventoryItemId").notNull(),
+  warehouseLocationId: int("warehouseLocationId").notNull(),
+  expectedQuantity: decimal("expectedQuantity", { precision: 10, scale: 3 }).notNull(),
+  countedQuantity: decimal("countedQuantity", { precision: 10, scale: 3 }),
+  countedBy: int("countedBy"),
+  countedAt: datetime("countedAt"),
+  note: text("note"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (table) => [
+  uniqueIndex("warehouse_inventory_entry_unique").on(table.sessionId, table.inventoryItemId, table.warehouseLocationId),
+  foreignKey({ name: "wh_inv_entry_sessionId_fk", columns: [table.sessionId], foreignColumns: [warehouseInventorySessions.id] }).onDelete("cascade"),
+  foreignKey({ name: "wh_inv_entry_inventoryItemId_fk", columns: [table.inventoryItemId], foreignColumns: [inventoryItems.id] }).onDelete("cascade"),
+  foreignKey({ name: "wh_inv_entry_warehouseLocationId_fk", columns: [table.warehouseLocationId], foreignColumns: [warehouseLocations.id] }).onDelete("cascade"),
+  foreignKey({ name: "wh_inv_entry_countedBy_fk", columns: [table.countedBy], foreignColumns: [householdMembers.id] }).onDelete("set null"),
+]);
+
+/** Per-member warehouse permissions; missing entries never grant management rights. */
+export const warehouseMemberPermissions = mysqlTable("warehouse_member_permissions", {
+  id: int("id").autoincrement().primaryKey(),
+  householdId: int("householdId").notNull(),
+  memberId: int("memberId").notNull(),
+  role: mysqlEnum("role", ["viewer", "operator", "manager"]).default("viewer").notNull(),
+  updatedBy: int("updatedBy"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (table) => [
+  uniqueIndex("warehouse_member_permission_unique").on(table.householdId, table.memberId),
+  foreignKey({ name: "wh_member_perm_householdId_fk", columns: [table.householdId], foreignColumns: [households.id] }).onDelete("cascade"),
+  foreignKey({ name: "wh_member_perm_memberId_fk", columns: [table.memberId], foreignColumns: [householdMembers.id] }).onDelete("cascade"),
+  foreignKey({ name: "wh_member_perm_updatedBy_fk", columns: [table.updatedBy], foreignColumns: [householdMembers.id] }).onDelete("set null"),
+]);
 
 /**
  * Allowed households for inventory items with 'selected' visibility
@@ -838,7 +1240,7 @@ export const planTemplates = mysqlTable("plan_templates", {
   name: varchar("name", { length: 255 }).notNull(),
   description: text("description"),
   type: mysqlEnum("type", ["shopping", "tasks", "project", "mixed"]).default("shopping").notNull(),
-  tags: json("tags").$type<string[]>().default([]),
+  tags: json("tags").$type<string[]>().$defaultFn(() => []),
   usageCount: int("usageCount").default(0).notNull(),
   lastUsedAt: datetime("lastUsedAt"),
   isArchived: boolean("isArchived").default(false).notNull(),

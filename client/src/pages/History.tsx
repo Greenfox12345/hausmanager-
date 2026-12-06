@@ -1,3 +1,7 @@
+import { useQuery } from "@tanstack/react-query";
+import { useBetaAccess } from "@/hooks/useBetaAccess";
+import { filterActivitiesForBeta } from "@shared/betaActivityVisibility";
+import { ActivityIntegrationDetails } from "@/beta-integration.activities.details";
 import { formatBorrowDate } from "@/lib/utils";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
@@ -33,12 +37,13 @@ import { mergeShoppingDetails } from "@shared/shoppingDetails";
 import { normalizeReceiptPhotos, ReceiptPhotos } from "@/components/ReceiptPhotos";
 
 export default function History() {
-  const { t, i18n } = useTranslation(["history", "common", "balance", "shopping"]);
+  const { t, i18n } = useTranslation(["history", "common", "balance", "shopping", "inventory"]);
   const dateFnsLocale = getDateFnsLocaleSync(i18n.language);
   const [, setLocation] = useLocation();
   const search = useSearch();
   const focusedActivityId = Number(new URLSearchParams(search).get("activityId")) || undefined;
-  const { household, isAuthenticated } = useCompatAuth();
+  const { household, member, isAuthenticated } = useCompatAuth();
+  const betaAccess = useBetaAccess({ householdId: household?.householdId, memberId: member?.memberId });
   const [filterType, setFilterType] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
@@ -50,22 +55,33 @@ export default function History() {
     setCurrentPage(1);
   };
 
-  const { data, isLoading } = trpc.household.getActivityHistory.useQuery(
-    {
-      householdId: household?.householdId ?? 0,
+  const historyUtils = trpc.useUtils();
+  // Separate identity/visibility epochs: an earlier ON result must not disclose
+  // additional totals or records to OFF/loading or another A->B->A generation.
+  const { data, isLoading } = useQuery({
+    queryKey: ["beta-integration.activities.history", betaAccess.generation, betaAccess.userId, household?.householdId, member?.memberId, betaAccess.enabled, itemsPerPage, currentPage, focusedActivityId, filterType],
+    queryFn: ({ signal }) => {
+      const request = {
+      householdId: household!.householdId,
+      betaDetailsRequested: betaAccess.enabled,
       limit: itemsPerPage,
       offset: (currentPage - 1) * itemsPerPage,
       activityId: focusedActivityId,
       activityType: filterType === "all" ? undefined : (filterType as any),
+      };
+      return historyUtils.client.household.getActivityHistory.query(request, { signal });
     },
-    { enabled: !!household }
-  );
+    enabled: !!household?.householdId,
+    staleTime: 0,
+    refetchOnMount: "always",
+    retry: false,
+  });
   const { data: householdCategories = [] } = trpc.shopping.listCategories.useQuery(
     { householdId: household?.householdId ?? 0 },
     { enabled: !!household?.householdId },
   );
   
-  const activities = data?.activities || [];
+  const activities = filterActivitiesForBeta(data?.activities || [], betaAccess.enabled);
   const totalItems = data?.total || 0;
   const totalPages = Math.ceil(totalItems / itemsPerPage);
 
@@ -318,7 +334,7 @@ export default function History() {
                       {/* Content */}
                       <div className="flex-1 min-w-0">
                         <div className="flex flex-wrap items-start justify-between gap-2 mb-1">
-                          <p className="min-w-0 break-words font-medium">{isSettlementActivity ? `${t(`history:actions.${activity.action}`)}: ${t("balance:settlementPaidFromTo", { payer: settlementSnapshot.payerMemberName, recipient: settlementSnapshot.recipientMemberName })} (${settlementValue})` : activity.description}</p>
+                          <p className="min-w-0 break-words font-medium">{isSettlementActivity ? `${t(`history:actions.${activity.action}`)}: ${t("balance:settlementPaidFromTo", { payer: settlementSnapshot.payerMemberName, recipient: settlementSnapshot.recipientMemberName })} (${settlementValue})` : activity.action === "warehouse_regular_quantity_reconciled" ? t("inventory:warehouse.quantityReconciliation.title") : activity.description}</p>
                           <span className="text-xs text-muted-foreground whitespace-nowrap">
                             {format(new Date(activity.createdAt), "dd.MM.yyyy HH:mm", { locale: dateFnsLocale })}
                           </span>
@@ -328,6 +344,8 @@ export default function History() {
                         <p className="text-sm text-muted-foreground mb-2">
                           {t("common:labels.by", "von")} {activity.memberName || t("common:labels.unknown", "Unbekannt")}
                         </p>
+
+                        {betaAccess.enabled && <ActivityIntegrationDetails metadata={activity.metadata} action={activity.action} t={t} />}
 
                         {/* Task details */}
                         {activity.taskDetails && (

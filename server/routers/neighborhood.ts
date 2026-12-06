@@ -1,9 +1,40 @@
+import { requireActivityActor } from "../beta-integration.activities.access";
+import { createAdditionalActivityLog } from "../beta-integration.activities.audit";
 import { z } from "zod";
 import { router, protectedProcedure } from "../_core/trpc";
-import { getDb } from "../db";
+import { createActivityLog, getDb, getHouseholdById } from "../db";
 import { householdConnections, households, householdMembers, sharedTasks } from "../../drizzle/schema";
 import { eq, and, or, inArray } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
+import { householdConnectionChanged, type HouseholdConnectionAction } from "../activityTexts";
+
+type NeighborhoodLang = "de" | "en" | "es" | "fr" | "zh" | "tr" | "ar";
+
+async function resolveConnectionActor(db: unknown, ctx: Parameters<typeof requireActivityActor>[0], householdId: number) {
+  return requireActivityActor(ctx, { householdId });
+}
+
+async function logConnectionActivity(params: {
+  householdId: number;
+  memberId: number;
+  otherHouseholdId: number;
+  connectionId: number;
+  action: HouseholdConnectionAction;
+}) {
+  try {
+  const [household, otherHousehold] = await Promise.all([getHouseholdById(params.householdId), getHouseholdById(params.otherHouseholdId)]);
+  const language = (household?.language ?? "de") as NeighborhoodLang;
+  await createAdditionalActivityLog({
+    householdId: params.householdId,
+    memberId: params.memberId,
+    activityType: "other",
+    action: `household_connection_${params.action}`,
+    description: householdConnectionChanged(language, household?.name ?? `#${params.householdId}`, otherHousehold?.name ?? `#${params.otherHouseholdId}`, params.action),
+    relatedItemId: params.connectionId,
+    metadata: { connectionId: params.connectionId, otherHouseholdId: params.otherHouseholdId, otherHouseholdName: otherHousehold?.name ?? null, changeType: `household_connection_${params.action}` },
+  });
+  } catch (error) { console.error("[Beta integration] Auxiliary audit metadata unavailable", error); }
+}
 
 export const neighborhoodRouter = router({
   /**
@@ -19,6 +50,10 @@ export const neighborhoodRouter = router({
       const { targetHouseholdId, householdId, memberId } = input;
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
+      const actor = await resolveConnectionActor(db, ctx, householdId);
+      if (!actor || actor.id !== memberId) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Nur ein Mitglied des Haushalts kann eine Verbindung anfragen." });
+      }
 
       // Check if connection already exists
       const existing = await db.select().from(householdConnections)
@@ -48,6 +83,8 @@ export const neighborhoodRouter = router({
         requestedBy: memberId,
         status: "pending",
       }).$returningId();
+
+      await logConnectionActivity({ householdId, memberId: actor.id, otherHouseholdId: targetHouseholdId, connectionId: connection.id, action: "requested" });
 
       return connection;
     }),
@@ -92,14 +129,21 @@ export const neighborhoodRouter = router({
     .input(z.object({
       connectionId: z.number(),
     }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
       const { connectionId } = input;
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
+      const [connection] = await db.select().from(householdConnections).where(eq(householdConnections.id, connectionId)).limit(1);
+      if (!connection || connection.status !== "pending") throw new TRPCError({ code: "NOT_FOUND", message: "Offene Verbindungsanfrage wurde nicht gefunden." });
+      const actor = await resolveConnectionActor(db, ctx, connection.targetHouseholdId);
+      if (!actor) throw new TRPCError({ code: "FORBIDDEN", message: "Nur ein Mitglied des Zielhaushalts kann die Anfrage annehmen." });
 
-      await db.update(householdConnections)
+      const result = await db.update(householdConnections)
         .set({ status: "accepted" })
-        .where(eq(householdConnections.id, connectionId));
+        .where(and(eq(householdConnections.id, connectionId), eq(householdConnections.status, "pending")));
+      if (result[0].affectedRows !== 1) throw new TRPCError({ code: "CONFLICT", message: "Connection is no longer pending" });
+
+      await logConnectionActivity({ householdId: connection.targetHouseholdId, memberId: actor.id, otherHouseholdId: connection.requestingHouseholdId, connectionId, action: "accepted" });
 
       return { success: true };
     }),
@@ -111,14 +155,21 @@ export const neighborhoodRouter = router({
     .input(z.object({
       connectionId: z.number(),
     }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
       const { connectionId } = input;
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
+      const [connection] = await db.select().from(householdConnections).where(eq(householdConnections.id, connectionId)).limit(1);
+      if (!connection || connection.status !== "pending") throw new TRPCError({ code: "NOT_FOUND", message: "Offene Verbindungsanfrage wurde nicht gefunden." });
+      const actor = await resolveConnectionActor(db, ctx, connection.targetHouseholdId);
+      if (!actor) throw new TRPCError({ code: "FORBIDDEN", message: "Nur ein Mitglied des Zielhaushalts kann die Anfrage ablehnen." });
 
-      await db.update(householdConnections)
+      const result = await db.update(householdConnections)
         .set({ status: "rejected" })
-        .where(eq(householdConnections.id, connectionId));
+        .where(and(eq(householdConnections.id, connectionId), eq(householdConnections.status, "pending")));
+      if (result[0].affectedRows !== 1) throw new TRPCError({ code: "CONFLICT", message: "Connection is no longer pending" });
+
+      await logConnectionActivity({ householdId: connection.targetHouseholdId, memberId: actor.id, otherHouseholdId: connection.requestingHouseholdId, connectionId, action: "rejected" });
 
       return { success: true };
     }),
@@ -238,10 +289,19 @@ export const neighborhoodRouter = router({
       householdId: z.number(),
       targetHouseholdId: z.number(),
     }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
       const { householdId, targetHouseholdId } = input;
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
+      const actor = await resolveConnectionActor(db, ctx, householdId);
+      if (!actor) throw new TRPCError({ code: "FORBIDDEN", message: "Nur ein Mitglied des Haushalts kann die Verbindung aufheben." });
+      const [connection] = await db.select().from(householdConnections).where(
+        or(
+          and(eq(householdConnections.requestingHouseholdId, householdId), eq(householdConnections.targetHouseholdId, targetHouseholdId)),
+          and(eq(householdConnections.requestingHouseholdId, targetHouseholdId), eq(householdConnections.targetHouseholdId, householdId)),
+        )
+      ).limit(1);
+      if (!connection) throw new TRPCError({ code: "NOT_FOUND", message: "Haushaltsverbindung wurde nicht gefunden." });
 
       await db.delete(householdConnections)
         .where(
@@ -256,6 +316,8 @@ export const neighborhoodRouter = router({
             )
           )
         );
+
+      await logConnectionActivity({ householdId, memberId: actor.id, otherHouseholdId: targetHouseholdId, connectionId: connection.id, action: "removed" });
 
       return { success: true };
     }),

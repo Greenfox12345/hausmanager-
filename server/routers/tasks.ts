@@ -1,3 +1,5 @@
+import { requireActivityActor } from "../beta-integration.activities.access";
+import { createAdditionalActivityLog } from "../beta-integration.activities.audit";
 import { z } from "zod";
 import { eq, and, sql, asc } from "drizzle-orm";
 import { publicProcedure, router } from "../_core/trpc";
@@ -37,6 +39,9 @@ import {
   taskUncompleted,
   taskDeleted,
   taskRotated,
+  rotationScheduleUpdated,
+  rotationOccurrenceChanged,
+  type RotationOccurrenceChange,
   taskMilestone,
   taskReminder,
   taskSkipped,
@@ -47,7 +52,7 @@ type Lang = "de" | "en" | "es" | "fr" | "zh" | "tr" | "ar";
 async function getHouseholdLang(householdId: number): Promise<Lang> {
   const hh = await getHouseholdById(householdId);
   const l = hh?.language ?? "de";
-  return (l === "en" || l === "es" || l === "fr" || l === "zh" || l === "tr" || l === "ar") ? l as Lang : "de";
+  return (l === "en" || l === "es" || l === "fr" || l === "zh" || l === "tr") ? l as Lang : "de";
 }
 
 function taskVariableInputRecordedText(lang: Lang, memberName: string, taskName: string, variableName: string, value: string): string {
@@ -240,6 +245,28 @@ function arraysEqual(a: number[], b: number[]): boolean {
 }
 
 /** Erzwingt die Regeln für direktes Bearbeiten, Löschen und Abschließen. */
+async function requireRotationActor(ctx: Parameters<typeof requireActivityActor>[0], input: { taskId: number; householdId?: number; memberId?: number }) {
+  const task = await getTaskById(input.taskId);
+  if (!task) throw new TRPCError({ code: "NOT_FOUND" });
+  if (input.householdId !== undefined && input.householdId !== task.householdId) throw new TRPCError({ code: "FORBIDDEN" });
+  const actor = await requireActivityActor(ctx, { householdId: task.householdId, memberId: input.memberId });
+  assertDirectTaskPermission(task, actor.id);
+  return { task, actor };
+}
+async function rotationAudit(task: Awaited<ReturnType<typeof getTaskById>>, actorId: number, occurrenceNumber: number, change: RotationOccurrenceChange, occurrenceDate?: Date | string | null, metadata: Record<string, unknown> = {}) {
+  try {
+  if (!task) return;
+  const date = occurrenceDate ? dateToWallClockString(occurrenceDate instanceof Date ? occurrenceDate : new Date(occurrenceDate)).slice(0, 10) : `#${occurrenceNumber}`;
+  await createAdditionalActivityLog({ householdId: task.householdId, memberId: actorId, activityType: "task", action: "update", description: rotationOccurrenceChanged(await getHouseholdLang(task.householdId), task.name, occurrenceNumber, date, change), relatedItemId: task.id, metadata: { taskName: task.name, occurrenceNumber, occurrenceDate: occurrenceDate ?? null, changeType: `rotation_occurrence_${change}`, ...metadata } });
+  } catch (error) { console.error("[Beta integration] Auxiliary rotation metadata unavailable", error); }
+}
+async function rotationDate(taskId: number, occurrenceNumber: number) {
+  const schedule = await getRotationSchedule(taskId);
+  const occurrence = schedule.find(entry => entry.occurrenceNumber === occurrenceNumber);
+  // Never rebase historical occurrences against a later dueDate.
+  return occurrence?.specialDate ?? occurrence?.occurrenceDate ?? null;
+}
+
 function assertDirectTaskPermission(task: { assignedTo?: number[] | null }, memberId: number) {
   if (!canDirectlyManageTask(task.assignedTo, memberId)) {
     throw new TRPCError({
@@ -1242,6 +1269,10 @@ export const tasksRouter = router({
       if (input.comment) {
         const commentLabel = completeLang === "en" ? `Comment: ${input.comment}`
           : completeLang === "es" ? `Comentario: ${input.comment}`
+          : completeLang === "fr" ? `Commentaire : ${input.comment}`
+          : completeLang === "zh" ? `评论：${input.comment}`
+          : completeLang === "tr" ? `Yorum: ${input.comment}`
+          : completeLang === "ar" ? `تعليق: ${input.comment}`
           : `Kommentar: ${input.comment}`;
         descParts.push(commentLabel);
       }
@@ -1383,6 +1414,10 @@ export const tasksRouter = router({
       if (input.comment) {
         const commentLabel = milestoneLang === "en" ? `Comment: ${input.comment}`
           : milestoneLang === "es" ? `Comentario: ${input.comment}`
+          : milestoneLang === "fr" ? `Commentaire : ${input.comment}`
+          : milestoneLang === "zh" ? `评论：${input.comment}`
+          : milestoneLang === "tr" ? `Yorum: ${input.comment}`
+          : milestoneLang === "ar" ? `تعليق: ${input.comment}`
           : `Kommentar: ${input.comment}`;
         descParts.push(commentLabel);
       }
@@ -1475,20 +1510,23 @@ export const tasksRouter = router({
           : reminderLang === "fr" ? "Rappel : " + task.name
           : reminderLang === "zh" ? "提醒：" + task.name
           : reminderLang === "tr" ? "Hatırlatıcı: " + task.name
+          : reminderLang === "ar" ? "تذكير: " + task.name
           : "Erinnerung: " + task.name;
         const reminderMsg = (l: typeof reminderLang) => {
           if (input.comment) {
             if (l === "en") return `${senderName} reminded you about this task: ${input.comment}`;
             if (l === "es") return `${senderName} te recordó sobre esta tarea: ${input.comment}`;
             if (l === "fr") return `${senderName} vous a rappelé cette tâche : ${input.comment}`;
-            if (l === "tr" || l === "ar") return `${senderName} bu görevi size hatırlattı: ${input.comment}`;
+            if (l === "tr") return `${senderName} bu görevi size hatırlattı: ${input.comment}`;
+            if (l === "ar") return `ذكّرك ${senderName} بهذه المهمة: ${input.comment}`;
             if (l === "zh") return `${senderName} 提醒了你这个任务：${input.comment}`;
             return `${senderName} hat dich an diese Aufgabe erinnert: ${input.comment}`;
           }
           if (l === "en") return `${senderName} reminded you about this task.`;
           if (l === "es") return `${senderName} te recordó sobre esta tarea.`;
           if (l === "fr") return `${senderName} vous a rappelé cette tâche.`;
-          if (l === "tr" || l === "ar") return `${senderName} bu görevi size hatırlattı.`;
+          if (l === "tr") return `${senderName} bu görevi size hatırlattı.`;
+          if (l === "ar") return `ذكّرك ${senderName} بهذه المهمة.`;
           if (l === "zh") return `${senderName} 提醒了你这个任务。`;
           return `${senderName} hat dich an diese Aufgabe erinnert.`;
         };
@@ -1516,7 +1554,9 @@ export const tasksRouter = router({
         memberId: z.number(),
       })
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      await requireActivityActor(ctx, input);
+      const language = await getHouseholdLang(input.householdId);
       const tasksList = await getTasks(input.householdId);
       const deletedCount = await Promise.all(
         input.taskIds.map(async (taskId) => {
@@ -1524,6 +1564,7 @@ export const tasksRouter = router({
             const task = tasksList.find((item) => item.id === taskId);
             if (!task || !canDirectlyManageTask(task.assignedTo, input.memberId)) return 0;
             await deleteTask(taskId);
+            await createAdditionalActivityLog({ householdId: input.householdId, memberId: input.memberId, activityType: "task", action: "deleted", description: taskDeleted(language, task.name), relatedItemId: taskId, metadata: { taskName: task.name, batch: true } });
             return 1;
           } catch (error) {
             console.error(`Failed to delete task ${taskId}:`, error);
@@ -1546,7 +1587,9 @@ export const tasksRouter = router({
         assignedTo: z.array(z.number()),
       })
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      await requireActivityActor(ctx, input);
+      const language = await getHouseholdLang(input.householdId);
       const tasksList = await getTasks(input.householdId);
       const updatedCount = await Promise.all(
         input.taskIds.map(async (taskId) => {
@@ -1556,6 +1599,7 @@ export const tasksRouter = router({
             await updateTask(taskId, {
               assignedTo: input.assignedTo,
             });
+            await createAdditionalActivityLog({ householdId: input.householdId, memberId: input.memberId, activityType: "task", action: "updated", description: taskUpdated(language, task.name), relatedItemId: taskId, metadata: { taskName: task.name, assignedTo: input.assignedTo, batch: true } });
             return 1;
           } catch (error) {
             console.error(`Failed to assign task ${taskId}:`, error);
@@ -1629,7 +1673,8 @@ export const tasksRouter = router({
         activityId: z.number(),
       })
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      const { task: authorizedTask } = await requireRotationActor(ctx, input);
       const db = await getDb();
       if (!db) throw new Error("Database not available");
 
@@ -1706,6 +1751,7 @@ export const tasksRouter = router({
         completedAt: null,
       });
 
+      await createAdditionalActivityLog({ householdId: input.householdId, memberId: input.memberId, activityType: "task", action: "restored", description: taskRestored(await getHouseholdLang(input.householdId), task.name), relatedItemId: input.taskId, metadata: { revertedActivityId: input.activityId, originalDueDate: originalDueDate.toISOString(), restoredAssigneeIds: previousAssignee, recurring: true } });
       return { success: true };
     }),
 
@@ -1719,7 +1765,8 @@ export const tasksRouter = router({
         dateToSkip: z.string(),
       })
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      await requireRotationActor(ctx, input);
       const task = await getTaskById(input.taskId);
       if (!task) {
         throw new TRPCError({ code: "NOT_FOUND", message: "Task not found" });
@@ -1796,7 +1843,8 @@ export const tasksRouter = router({
         dateToRestore: z.string(),
       })
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      await requireRotationActor(ctx, input);
       // Use getTaskById to avoid householdId mismatch for shared tasks
       const task = await getTaskById(input.taskId);
 
@@ -1899,21 +1947,23 @@ export const tasksRouter = router({
         ),
       })
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      const { task, actor } = await requireRotationActor(ctx, input);
       console.log('\uD83D\uDD0D Server received rotation schedule:', JSON.stringify(input.schedule, null, 2));
       const result = await setRotationSchedule(input.taskId, input.schedule);
       // Create activity log if householdId and memberId are provided
-      if (input.householdId && input.memberId) {
+      if (task.householdId && actor.id) {
         try {
-          const lang = await getHouseholdLang(input.householdId);
-          const desc = lang === 'de' ? 'Rotationsplan aktualisiert' : 'Rotation schedule updated';
+          const lang = await getHouseholdLang(task.householdId);
+          const desc = rotationScheduleUpdated(lang, task.name, input.schedule.length);
           await createActivityLog({
-            householdId: input.householdId,
-            memberId: input.memberId,
+            householdId: task.householdId,
+            memberId: actor.id,
             activityType: 'task',
             action: 'update',
             description: desc,
             relatedItemId: input.taskId,
+            metadata: { betaDetails: { taskName: task.name, scheduleEntries: input.schedule.length, changeType: "rotation_schedule" } },
           });
         } catch (e) {
           console.error('Failed to create activity log for rotation schedule update:', e);
@@ -1928,6 +1978,8 @@ export const tasksRouter = router({
       z.object({
         taskId: z.number(),
         occurrenceNumber: z.number(),
+        householdId: z.number().optional(),
+        memberId: z.number().optional(),
         members: z.array(
           z.object({
             position: z.number(),
@@ -1937,13 +1989,17 @@ export const tasksRouter = router({
         notes: z.string().optional(),
       })
     )
-    .mutation(async ({ input }) => {
-      return await extendRotationSchedule(
+    .mutation(async ({ input, ctx }) => {
+      const { task, actor } = await requireRotationActor(ctx, input);
+      const occurrenceDate = await rotationDate(input.taskId, input.occurrenceNumber);
+      const result = await extendRotationSchedule(
         input.taskId,
         input.occurrenceNumber,
         input.members,
         input.notes
       );
+      await rotationAudit(task, actor.id, input.occurrenceNumber, "added", occurrenceDate);
+      return result;
     }),
 
   // Delete a specific occurrence from rotation schedule
@@ -1952,10 +2008,16 @@ export const tasksRouter = router({
       z.object({
         taskId: z.number(),
         occurrenceNumber: z.number(),
+        householdId: z.number().optional(),
+        memberId: z.number().optional(),
       })
     )
-    .mutation(async ({ input }) => {
-      return await deleteRotationOccurrence(input.taskId, input.occurrenceNumber);
+    .mutation(async ({ input, ctx }) => {
+      const { task, actor } = await requireRotationActor(ctx, input);
+      const occurrenceDate = await rotationDate(input.taskId, input.occurrenceNumber);
+      const result = await deleteRotationOccurrence(input.taskId, input.occurrenceNumber);
+      await rotationAudit(task, actor.id, input.occurrenceNumber, "removed", occurrenceDate);
+      return result;
     }),
 
   // Skip/mark an occurrence as skipped
@@ -1964,10 +2026,16 @@ export const tasksRouter = router({
       z.object({
         taskId: z.number(),
         occurrenceNumber: z.number(),
+        householdId: z.number().optional(),
+        memberId: z.number().optional(),
       })
     )
-    .mutation(async ({ input }) => {
-      return await skipRotationOccurrence(input.taskId, input.occurrenceNumber);
+    .mutation(async ({ input, ctx }) => {
+      const { task, actor } = await requireRotationActor(ctx, input);
+      const occurrenceDate = await rotationDate(input.taskId, input.occurrenceNumber);
+      const result = await skipRotationOccurrence(input.taskId, input.occurrenceNumber);
+      await rotationAudit(task, actor.id, input.occurrenceNumber, result.isSkipped ? "skipped" : "restored", occurrenceDate);
+      return result;
     }),
 
   // Add or update a note for a specific occurrence (by date, for repeatInterval tasks)
@@ -1981,7 +2049,8 @@ export const tasksRouter = router({
         notes: z.string(),
       })
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      const { actor } = await requireRotationActor(ctx, input);
       const task = await getTaskById(input.taskId);
       if (!task) {
         throw new TRPCError({ code: "NOT_FOUND", message: "Task not found" });
@@ -1996,6 +2065,7 @@ export const tasksRouter = router({
       const occNum = calcOccurrenceNumber(task, input.occurrenceDate) ?? 1;
       await upsertOccurrenceNoteByDate(input.taskId, input.occurrenceDate, occNum, { notes: input.notes });
 
+      await rotationAudit(task, actor.id, occNum, "note_updated", input.occurrenceDate, { notes: input.notes });
       return { success: true, occurrenceNumber: occNum };
     }),
 
@@ -2005,15 +2075,21 @@ export const tasksRouter = router({
       z.object({
         taskId: z.number(),
         occurrenceNumber: z.number(),
+        householdId: z.number().optional(),
+        memberId: z.number().optional(),
         direction: z.enum(['up', 'down']),
       })
     )
-    .mutation(async ({ input }) => {
-      return await moveRotationOccurrence(
+    .mutation(async ({ input, ctx }) => {
+      const { task, actor } = await requireRotationActor(ctx, input);
+      const occurrenceDate = await rotationDate(input.taskId, input.occurrenceNumber);
+      const result = await moveRotationOccurrence(
         input.taskId,
         input.occurrenceNumber,
         input.direction
       );
+      if (result.success) await rotationAudit(task, actor.id, input.occurrenceNumber, input.direction === "up" ? "moved_up" : "moved_down", occurrenceDate);
+      return result;
     }),
 
   /**

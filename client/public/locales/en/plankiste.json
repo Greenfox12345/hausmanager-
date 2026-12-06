@@ -78,7 +78,8 @@
     "detailsPlaceholder": "Item details (optional)",
     "notes": "Item details (optional)",
     "category": "Category",
-    "title": "Shopping items"
+    "title": "Shopping items",
+    "noCategory": "No category"
   },
   "taskItems": {
     "frequency": {

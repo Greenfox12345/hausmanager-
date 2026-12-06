@@ -78,7 +78,8 @@
     "detailsPlaceholder": "تفاصيل العنصر (اختياري)",
     "notes": "تفاصيل العنصر (اختياري)",
     "category": "الفئة",
-    "title": "عناصر التسوق"
+    "title": "عناصر التسوق",
+    "noCategory": "بدون فئة"
   },
   "taskItems": {
     "frequency": {
