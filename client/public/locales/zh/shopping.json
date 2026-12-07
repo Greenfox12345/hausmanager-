@@ -55,9 +55,11 @@
     "shareList": "分享清单",
     "addItem": "添加商品",
     "createCategory": "新建类别",
-    "renameCategory": "重命名类别"
+    "renameCategory": "重命名类别",
+    "retryLoad": "重新加载"
   },
   "messages": {
+    "loadError": "无法加载购物商品，请重试。",
     "uploadingPhotos": "正在上传照片...",
     "maxPhotos": "最多允许5张照片",
     "photoUploadError": "照片上传失败",

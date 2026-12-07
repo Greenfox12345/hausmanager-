@@ -55,9 +55,11 @@
     "shareList": "Listeyi Paylaş",
     "addItem": "Öğe Ekle",
     "createCategory": "Yeni Kategori Oluştur",
-    "renameCategory": "Kategoriyi Yeniden Adlandır"
+    "renameCategory": "Kategoriyi Yeniden Adlandır",
+    "retryLoad": "Yeniden yükle"
   },
   "messages": {
+    "loadError": "Alışveriş ürünleri yüklenemedi. Lütfen yeniden deneyin.",
     "uploadingPhotos": "Fotoğraflar yükleniyor...",
     "maxPhotos": "En fazla 5 fotoğraf izni var",
     "photoUploadError": "Fotoğraf yükleme başarısız oldu",

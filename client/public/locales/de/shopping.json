@@ -55,9 +55,11 @@
     "shareList": "Liste teilen",
     "addItem": "Artikel hinzufügen",
     "createCategory": "Neue Kategorie",
-    "renameCategory": "Kategorie umbenennen"
+    "renameCategory": "Kategorie umbenennen",
+    "retryLoad": "Erneut laden"
   },
   "messages": {
+    "loadError": "Die Einkaufsartikel konnten nicht geladen werden. Bitte erneut versuchen.",
     "uploadingPhotos": "Fotos werden hochgeladen...",
     "maxPhotos": "Maximal 5 Fotos erlaubt",
     "photoUploadError": "Foto-Upload fehlgeschlagen",

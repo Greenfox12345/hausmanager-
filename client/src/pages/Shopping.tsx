@@ -113,10 +113,13 @@ export default function Shopping() {
   const [detailItem, setDetailItem] = useState<any>(null);
 
   const utils = trpc.useUtils();
-  const { data: storedItems = [], isLoading } = trpc.shopping.list.useQuery(
+  const { data: storedItems = [], isLoading, isError, isFetching, refetch, errorUpdatedAt, dataUpdatedAt } = trpc.shopping.list.useQuery(
     { householdId: household?.householdId ?? 0 },
     { enabled: !!household }
   );
+  // TanStack setzt einen initialen Fehler beim Wiederholen zurück auf pending.
+  // Den Hinweis bis zur neuen Antwort behalten, statt den gesperrten Knopf zu entfernen.
+  const showLoadError = isError || (isFetching && errorUpdatedAt > dataUpdatedAt);
 
   const items = storedItems.map((item) => ({ ...item, details: mergeShoppingDetails(item.details, item.notes), notes: null }));
 
@@ -938,12 +941,23 @@ export default function Shopping() {
           </div>
         </div>
 
+        {showLoadError && (
+          <Card role="alert" className="mb-4 border-destructive/50">
+            <CardContent className="flex flex-col items-start gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-sm text-destructive">{t("shopping:messages.loadError")}</p>
+              <Button type="button" variant="outline" onClick={() => { void refetch(); }} disabled={isFetching}>
+                {t("shopping:actions.retryLoad")}
+              </Button>
+            </CardContent>
+          </Card>
+        )}
+
         {isLoading ? (
           <div className="text-center py-12 text-muted-foreground">
             {t("shopping:loadingList", "Lädt Einkaufsliste...")}
           </div>
         ) : filteredItems.length === 0 ? (
-          <Card className="shadow-sm">
+          !showLoadError && <Card className="shadow-sm">
             <CardContent className="py-12 text-center text-muted-foreground">
               {filterCategoryId === "all"
                 ? t("shopping:messages.emptyList", "Keine Artikel in der Einkaufsliste. Fügen Sie oben einen neuen Artikel hinzu!")

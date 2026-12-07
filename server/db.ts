@@ -370,6 +370,17 @@ export async function deleteHouseholdMember(id: number) {
 }
 
 // Shopping items management
+/** mysql2 liefert JSON-Arrays bereits dekodiert; historische JSON-Texte bleiben lesbar. */
+function deserializeShoppingItem(item: ShoppingItem): ShoppingItem {
+  const photos = typeof item.photoUrls === "string" ? JSON.parse(item.photoUrls) : item.photoUrls;
+  return {
+    ...item,
+    details: mergeShoppingDetails(item.details, item.notes),
+    notes: null,
+    photoUrls: photos ?? [],
+  };
+}
+
 export async function getShoppingItems(householdId: number): Promise<ShoppingItem[]> {
   const db = await getDb();
   if (!db) return [];
@@ -378,13 +389,7 @@ export async function getShoppingItems(householdId: number): Promise<ShoppingIte
     .where(eq(shoppingItems.householdId, householdId))
     .orderBy(shoppingItems.isCompleted, desc(shoppingItems.createdAt));
   
-  // Deserialize photoUrls from JSON string
-  return items.map(item => ({
-    ...item,
-    details: mergeShoppingDetails(item.details, item.notes),
-    notes: null,
-    photoUrls: item.photoUrls ? JSON.parse(item.photoUrls as any) : undefined
-  }));
+  return items.map(deserializeShoppingItem);
 }
 
 export async function createShoppingItem(data: {
@@ -406,9 +411,7 @@ export async function createShoppingItem(data: {
 
   // Die Alt-API darf notes noch schicken; gespeichert wird nur das gemeinsame Feld.
   const insertData: any = { ...data, details: mergeShoppingDetails(data.details, data.notes), notes: null };
-  if (data.photoUrls) {
-    insertData.photoUrls = JSON.stringify(data.photoUrls);
-  }
+  // Die JSON-Spalte serialisiert selbst. Ein zusätzliches stringify erzeugt Alt-Textwerte.
 
   const result = await db.insert(shoppingItems).values(insertData);
   return Number(result[0].insertId);
@@ -442,9 +445,6 @@ export async function updateShoppingItem(id: number, data: {
     const [current] = await db.select().from(shoppingItems).where(eq(shoppingItems.id, id)).limit(1);
     updateData.details = mergeShoppingDetails(mergeShoppingDetails(current?.details, current?.notes), data.notes);
     updateData.notes = null;
-  }
-  if (data.photoUrls) {
-    updateData.photoUrls = JSON.stringify(data.photoUrls);
   }
 
   await db.update(shoppingItems)
@@ -1270,13 +1270,7 @@ export async function getLinkedShoppingItems(taskId: number): Promise<ShoppingIt
   const items = await db.select().from(shoppingItems)
     .where(eq(shoppingItems.taskId, taskId));
   
-  // Deserialize photoUrls from JSON string
-  return items.map(item => ({
-    ...item,
-    details: mergeShoppingDetails(item.details, item.notes),
-    notes: null,
-    photoUrls: item.photoUrls ? JSON.parse(item.photoUrls as any) : undefined
-  }));
+  return items.map(deserializeShoppingItem);
 }
 
 // ============================================

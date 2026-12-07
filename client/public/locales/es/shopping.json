@@ -64,13 +64,14 @@
     "shareList": "Compartir lista",
     "addItem": "Agregar artículo",
     "createCategory": "Nueva categoría",
-    "renameCategory": "Renombrar categoría"
+    "renameCategory": "Renombrar categoría",
+    "retryLoad": "Volver a cargar"
   },
   "messages": {
     "deleteConfirm": "¿Realmente quieres eliminar esta lista?",
     "deleteSuccess": "Lista eliminada.",
     "saveSuccess": "Lista guardada.",
-    "loadError": "Error al cargar las listas de compras.",
+    "loadError": "No se pudieron cargar los artículos de la compra. Inténtalo de nuevo.",
     "itemAdded": "Artículo añadido.",
     "itemDeleted": "Artículo eliminado.",
     "allChecked": "¡Todos los artículos marcados!",

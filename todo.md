@@ -4032,3 +4032,16 @@ Nachweise: ausschließlich additive Migration 0065 für `balance_settlements`, T
 Plan und Nachweise: `docs/beta-integration-plan.md`. Die historischen offenen Aufgaben bleiben außerhalb dieses Auftrags.
 
 Endnachweise: 2020 datenbankfreie Tests in 115 Dateien, TypeScript ohne Fehler, i18n und Produktionsbuild erfolgreich; 71/71 echte lokale Chromium-Prüfungen ohne reale API-Aufrufe. Migration 0066 vollständig angewendet und mit 1308 realen Strukturprüfungen bestätigt; alle Altstrukturen erhalten. Node 24.23.0 dokumentiert. Keine produktive Veröffentlichung.
+
+## Einkaufsliste: Ladefehler nach Hinzufügen ohne Foto (2026-12-07)
+
+- [x] Lade- und Speicherpfad unabhängig prüfen; Fehler mit echten DB-Helfern ausschließlich lesend bestätigen: zwei von 19 vorhandenen Listen scheiterten an bereits dekodierten Fotoarrays.
+- [x] Gemeinsamen Leseweg für Einkaufsliste und Aufgabenverknüpfungen korrigieren; historische JSON-Texte und vorhandene Bilder erhalten, neue Fotos ohne doppelte Serialisierung als JSON-Array schreiben. Keine Migration oder Änderung vorhandener Artikel.
+- [x] Ladefehler nicht als leere Liste darstellen; Wiederholen mit gesperrtem Knopf während des Transports, vorhandene Cacheartikel auch bei Refetchfehler behalten. Neue Texte in allen sieben Sprachen.
+- [x] Bisherige nachgebaute Fototests durch 24 echte DB-/Router-Rundlaufregressionen ersetzen; zwölf echte React-/tRPC-/Cachetests ergänzen. Alle 36 gezielten Fälle bestanden, einschließlich Beta AUS/EIN und fremder Ersteller.
+- [x] Alle bestehenden Einkaufslisten nach der Korrektur ausschließlich lesend prüfen: 19/19 Listen mit insgesamt 109 Artikeln vollständig ladbar.
+- [x] Lokale mobile/Desktop-Browserabnahme abschließen: 20/20 Fälle bestanden, keine echten API-Aufrufe oder JS-Laufzeitfehler; temporären Einstieg entfernt, main.tsx unverändert, Testserver beendet.
+- [x] Vollständige Standardtests, nichtinkrementelles TypeScript, i18n und Produktionsbuild prüfen und den geprüften Stand zur Zielcheckpoint-Sicherung vorbereiten: 2.053 Tests in 116 Dateien erfolgreich, 679 Quelldateien während und nach dem Lauf unverändert. Keine Veröffentlichung.
+
+Nachweise und Testgrenzen: `docs/shopping-loading-fix.md`. Sicherung über den zugehörigen Zielcheckpoint.
+Historische offene Aufgaben sind nicht Bestandteil dieses gezielten Bugfixes.

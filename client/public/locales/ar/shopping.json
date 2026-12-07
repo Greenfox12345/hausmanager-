@@ -55,9 +55,11 @@
     "shareList": "مشاركة القائمة",
     "addItem": "إضافة عنصر",
     "createCategory": "فئة جديدة",
-    "renameCategory": "إعادة تسمية الفئة"
+    "renameCategory": "إعادة تسمية الفئة",
+    "retryLoad": "إعادة التحميل"
   },
   "messages": {
+    "loadError": "تعذر تحميل عناصر التسوق. يرجى المحاولة مرة أخرى.",
     "uploadingPhotos": "يتم تحميل الصور...",
     "maxPhotos": "الحد الأقصى 5 صور مسموح بها",
     "photoUploadError": "فشل تحميل الصورة",

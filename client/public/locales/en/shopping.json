@@ -55,9 +55,11 @@
     "shareList": "Share List",
     "addItem": "Add item",
     "createCategory": "New Category",
-    "renameCategory": "Rename category"
+    "renameCategory": "Rename category",
+    "retryLoad": "Reload"
   },
   "messages": {
+    "loadError": "The shopping items could not be loaded. Please try again.",
     "uploadingPhotos": "Uploading photos...",
     "maxPhotos": "Maximum 5 photos allowed",
     "photoUploadError": "Photo upload failed",

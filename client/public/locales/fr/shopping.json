@@ -55,9 +55,11 @@
     "shareList": "Partager la liste",
     "addItem": "Ajouter un article",
     "createCategory": "Nouvelle catégorie",
-    "renameCategory": "Renommer la catégorie"
+    "renameCategory": "Renommer la catégorie",
+    "retryLoad": "Recharger"
   },
   "messages": {
+    "loadError": "Impossible de charger les articles de la liste de courses. Veuillez réessayer.",
     "uploadingPhotos": "Téléchargement des photos...",
     "maxPhotos": "Maximum 5 photos autorisées",
     "photoUploadError": "Échec du téléchargement de la photo",
