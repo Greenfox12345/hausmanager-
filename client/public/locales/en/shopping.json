@@ -152,5 +152,25 @@
   "itemDetails": "Item details",
   "loadingList": "Loading shopping list...",
   "organizeAsTask": "Organise shopping as task",
-  "selectedItems": "Selected items"
+  "selectedItems": "Selected items",
+  "quantityRecognition": {
+    "hint": "Quantity detected: {{quantity}} {{unit}}. Item: {{name}}",
+    "title": "Review quantity details",
+    "description": "The quantity in the item name does not match the input fields. Choose the values you want and edit them if needed before saving.",
+    "detected": "Use detected details",
+    "entered": "Use entered quantity",
+    "original": "Keep original text unchanged",
+    "originalLabel": "Original input",
+    "name": "Item name",
+    "quantity": "Quantity",
+    "unit": "Unit",
+    "noUnit": "No unit",
+    "confirm": "Add this item",
+    "cancel": "Back to entry",
+    "missingUnit": "The detected unit “{{unit}}” is unavailable or ambiguous in this household. Choose an available unit or keep the original text.",
+    "chooseUnit": "Please choose a suitable unit or keep the original text.",
+    "invalid": "Please enter an item name and a valid quantity with no more than three decimal places.",
+    "checkingUnits": "Loading units …",
+    "unitsError": "The units could not be loaded. Please try again."
+  }
 }

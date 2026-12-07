@@ -152,5 +152,25 @@
   "itemDetails": "Artikel-Details",
   "loadingList": "Lädt Einkaufsliste...",
   "organizeAsTask": "Einkauf als Aufgabe organisieren",
-  "selectedItems": "Ausgewählte Artikel"
+  "selectedItems": "Ausgewählte Artikel",
+  "quantityRecognition": {
+    "hint": "Menge erkannt: {{quantity}} {{unit}}. Artikel: {{name}}",
+    "title": "Mengenangaben prüfen",
+    "description": "Die Mengenangabe im Artikelnamen passt nicht zu den Eingabefeldern. Wähle die gewünschten Werte und bearbeite sie bei Bedarf vor dem Speichern.",
+    "detected": "Erkannte Angabe übernehmen",
+    "entered": "Eingestellte Menge verwenden",
+    "original": "Originaltext unverändert lassen",
+    "originalLabel": "Ursprüngliche Eingabe",
+    "name": "Artikelname",
+    "quantity": "Menge",
+    "unit": "Einheit",
+    "noUnit": "Keine Einheit",
+    "confirm": "So hinzufügen",
+    "cancel": "Zurück zur Eingabe",
+    "missingUnit": "Die erkannte Einheit „{{unit}}“ ist im Haushalt nicht verfügbar oder nicht eindeutig. Wähle eine vorhandene Einheit oder behalte den Originaltext.",
+    "chooseUnit": "Bitte eine passende Einheit auswählen oder den Originaltext beibehalten.",
+    "invalid": "Bitte einen Artikelnamen und eine gültige Menge mit höchstens drei Nachkommastellen eingeben.",
+    "checkingUnits": "Einheiten werden geladen …",
+    "unitsError": "Die Einheiten konnten nicht geladen werden. Bitte erneut versuchen."
+  }
 }

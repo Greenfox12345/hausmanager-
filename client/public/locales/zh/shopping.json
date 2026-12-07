@@ -152,5 +152,25 @@
   "itemDetails": "商品详情",
   "loadingList": "正在加载购物清单...",
   "organizeAsTask": "将购物组织为任务",
-  "selectedItems": "已选商品"
+  "selectedItems": "已选商品",
+  "quantityRecognition": {
+    "hint": "已识别数量：{{quantity}} {{unit}}。商品：{{name}}",
+    "title": "检查数量信息",
+    "description": "商品名称中的数量与输入字段不一致。请选择所需的值，并在保存前按需编辑。",
+    "detected": "使用识别到的信息",
+    "entered": "使用已输入的数量",
+    "original": "保留原始文本不变",
+    "originalLabel": "原始输入",
+    "name": "商品名称",
+    "quantity": "数量",
+    "unit": "单位",
+    "noUnit": "无单位",
+    "confirm": "按此添加",
+    "cancel": "返回输入",
+    "missingUnit": "识别到的单位“{{unit}}”在此家庭中不可用或不明确。请选择可用单位，或保留原始文本。",
+    "chooseUnit": "请选择合适的单位，或保留原始文本。",
+    "invalid": "请输入商品名称和有效数量，小数位数不得超过三位。",
+    "checkingUnits": "正在加载单位 …",
+    "unitsError": "无法加载单位。请重试。"
+  }
 }

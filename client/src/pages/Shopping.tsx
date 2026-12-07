@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { useCompatAuth } from "@/hooks/useCompatAuth";
 import { trpc } from "@/lib/trpc";
@@ -26,6 +26,8 @@ import { PlanActiveBanner } from "@/components/PlanActiveBanner";
 import { ProjectVarText } from "@/components/ProjectVarText";
 import { mergeShoppingDetails } from "@shared/shoppingDetails";
 import type { BalanceEffortDraftInput } from "@shared/balanceEffortDrafts";
+import { recognizeShoppingQuantity, type ShoppingQuantityRecognition } from "@shared/shoppingQuantityRecognition";
+import { ShoppingQuantityConflictDialog, type ShoppingQuantityValue } from "@/components/ShoppingQuantityConflictDialog";
 
 // Helper function to normalize photoUrls to object format
 const normalizePhotoUrls = (photoUrls: any): Array<{ url: string; filename: string }> => {
@@ -62,6 +64,14 @@ export default function Shopping() {
   const [newItemTaskId, setNewItemTaskId] = useState<number | null>(null);
   const [isUploadingNewItemPhoto, setIsUploadingNewItemPhoto] = useState(false);
   const [showAddMore, setShowAddMore] = useState(false);
+  const [quantityConflict, setQuantityConflict] = useState<{
+    original: ShoppingQuantityValue;
+    detected: ShoppingQuantityRecognition;
+    householdId: number;
+    memberId: number;
+  } | null>(null);
+  // Der Ref sperrt auch zwei Klicks innerhalb desselben React-Renderzyklus.
+  const addingItem = useRef(false);
   const [filterCategoryId, setFilterCategoryId] = useState<string>("all");
   const [showCompleteDialog, setShowCompleteDialog] = useState(false);
   
@@ -151,19 +161,27 @@ export default function Shopping() {
     <ProjectVarText text={text} variables={getItemProjectVariables(item)} className={className} />
   );
 
-  const { data: units = [] } = trpc.units.list.useQuery(
+  const { data: units = [], isLoading: unitsLoading, isFetching: unitsFetching, isSuccess: unitsLoaded, isError: unitsError, refetch: refetchUnits } = trpc.units.list.useQuery(
     { householdId: household?.householdId ?? 0 },
     { enabled: !!household }
   );
 
-  const seedUnitsMutation = trpc.units.seedDefaults.useMutation();
-
-  // Seed default units once when household is available
-  const [unitsSeedAttempted, setUnitsSeedAttempted] = useState(false);
-  if (household && !unitsSeedAttempted && units.length === 0) {
-    setUnitsSeedAttempted(true);
-    seedUnitsMutation.mutate({ householdId: household.householdId, language: getCurrentLanguage() });
-  }
+  const seedUnitsMutation = trpc.units.seedDefaults.useMutation({
+    onSuccess: (_result, input) => { void utils.units.list.invalidate({ householdId: input.householdId }); },
+  });
+  const seededHouseholds = useRef(new Set<number>());
+  // Erst nach einer erfolgreichen leeren Antwort initialisieren, nie im Rendern.
+  useEffect(() => {
+    const id = household?.householdId;
+    if (id && unitsLoaded && units.length === 0 && !seededHouseholds.current.has(id)) {
+      seededHouseholds.current.add(id);
+      seedUnitsMutation.mutate({ householdId: id, language: getCurrentLanguage() });
+    }
+  }, [household?.householdId, unitsLoaded, units.length]);
+  useEffect(() => { setQuantityConflict(null); }, [household?.householdId, member?.memberId]);
+  const newItemRecognition = useMemo(() => recognizeShoppingQuantity(newItemName, units), [newItemName, units]);
+  const checkingUnits = units.length === 0 && (unitsLoading || unitsFetching || seedUnitsMutation.isPending);
+  const recognitionUnitsError = unitsError || seedUnitsMutation.isError;
   
   const addDependenciesMutation = trpc.projects.addDependencies.useMutation();
   const createProjectMutation = trpc.projects.create.useMutation();
@@ -181,11 +199,13 @@ export default function Shopping() {
       setNewItemQuantity(null);
       setNewItemUnitId(null);
       setShowAddMore(false);
+      setQuantityConflict(null);
       toast.success(t("shopping:messages.itemAdded", "Artikel hinzugefügt"));
     },
     onError: () => {
       toast.error(t("shopping:messages.addError"));
     },
+    onSettled: () => { addingItem.current = false; },
   });
 
   const toggleMutation = trpc.shopping.toggleComplete.useMutation({
@@ -387,23 +407,42 @@ export default function Shopping() {
     );
   }
 
-  const handleAddItem = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newItemName.trim()) return;
-
+  const submitNewItem = (value: ShoppingQuantityValue) => {
+    if (addingItem.current || isUploadingNewItemPhoto || !value.name.trim()) return;
+    addingItem.current = true;
     addMutation.mutate({
       householdId: household.householdId,
       memberId: member.memberId,
-      name: newItemName.trim(),
+      name: value.name.trim(),
       categoryId: newItemCategoryId,
       details: newItemDetails,
       photoUrls: newItemPhotoUrls.length > 0 ? newItemPhotoUrls : undefined,
       neededBy: newItemNeededBy ? new Date(newItemNeededBy).getTime() : null,
-      quantity: newItemQuantity,
-      unitId: newItemUnitId,
+      quantity: value.quantity,
+      unitId: value.unitId,
       taskId: newItemTaskId,
       projectId: newItemProjectId,
     });
+  };
+
+  const handleAddItem = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (addingItem.current || quantityConflict || !newItemName.trim()) return;
+    const original = { name: newItemName.trim(), quantity: newItemQuantity, unitId: newItemUnitId };
+    if (!newItemRecognition) { submitNewItem(original); return; }
+    if (checkingUnits) return;
+    if (recognitionUnitsError) {
+      toast.error(t("shopping:quantityRecognition.unitsError"));
+      return;
+    }
+    const detected = newItemRecognition;
+    if (detected.unresolvedUnit ||
+        (newItemQuantity !== null && newItemQuantity !== detected.quantity) ||
+        (newItemUnitId !== null && newItemUnitId !== detected.unitId)) {
+      setQuantityConflict({ original, detected, householdId: household.householdId, memberId: member.memberId });
+      return;
+    }
+    submitNewItem({ name: detected.name, quantity: detected.quantity, unitId: detected.unitId });
   };
 
   const handleNewItemPhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -777,7 +816,27 @@ export default function Shopping() {
                   value={newItemName}
                   onChange={(e) => setNewItemName(e.target.value)}
                   required
+                  disabled={addMutation.isPending}
                 />
+                {newItemRecognition && !checkingUnits && !recognitionUnitsError && (
+                  <p role="status" className="text-sm text-primary break-words">
+                    {t("shopping:quantityRecognition.hint", {
+                      quantity: newItemRecognition.quantity.toLocaleString(getCurrentLanguage(), { maximumFractionDigits: 3 }),
+                      unit: units.find(unit => unit.id === newItemRecognition.unitId)?.name ?? newItemRecognition.unitText,
+                      name: newItemRecognition.name,
+                    })}
+                  </p>
+                )}
+                {newItemRecognition && checkingUnits && <p role="status" className="text-sm text-muted-foreground">{t("shopping:quantityRecognition.checkingUnits")}</p>}
+                {newItemRecognition && recognitionUnitsError && (
+                  <div role="alert" className="space-y-2 text-sm text-destructive">
+                    <p>{t("shopping:quantityRecognition.unitsError")}</p>
+                    <Button type="button" variant="outline" size="sm" disabled={checkingUnits} onClick={() => {
+                      if (seedUnitsMutation.isError && units.length === 0) seedUnitsMutation.mutate({ householdId: household.householdId, language: getCurrentLanguage() });
+                      else void refetchUnits();
+                    }}>{t("shopping:actions.retryLoad")}</Button>
+                  </div>
+                )}
               </div>
               {/* Details – direkt sichtbar wenn Name eingegeben */}
               {newItemName.trim() && (
@@ -895,6 +954,7 @@ export default function Shopping() {
                           unitId={newItemUnitId}
                           onUnitChange={setNewItemUnitId}
                           units={units}
+                          disabled={addMutation.isPending}
                         />
                       </div>
                       <div className="grid gap-3 sm:grid-cols-2">
@@ -914,13 +974,24 @@ export default function Shopping() {
                   )}
                 </div>
               )}
-              <Button type="submit" className="w-full" disabled={addMutation.isPending}>
+              <Button type="submit" className="w-full" disabled={addMutation.isPending || isUploadingNewItemPhoto || (!!newItemRecognition && checkingUnits)}>
                 <Plus className="mr-2 h-4 w-4" />
                 {addMutation.isPending ? t("common:actions.loading", "Wird geladen...") : t("shopping:actions.addItem", "Artikel hinzufügen")}
               </Button>
             </form>
           </CardContent>
         </Card>
+
+        {quantityConflict && quantityConflict.householdId === household.householdId && quantityConflict.memberId === member.memberId && (
+          <ShoppingQuantityConflictDialog
+            original={quantityConflict.original}
+            detected={quantityConflict.detected}
+            units={units}
+            busy={addMutation.isPending}
+            onCancel={() => setQuantityConflict(null)}
+            onConfirm={submitNewItem}
+          />
+        )}
 
         <div className="mb-4 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2">

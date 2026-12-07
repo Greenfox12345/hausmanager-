@@ -211,5 +211,25 @@
   "itemDetails": "Detalles del artículo",
   "loadingList": "Cargando lista de compras...",
   "organizeAsTask": "Organizar la compra como tarea",
-  "selectedItems": "Artículos seleccionados"
+  "selectedItems": "Artículos seleccionados",
+  "quantityRecognition": {
+    "hint": "Cantidad detectada: {{quantity}} {{unit}}. Artículo: {{name}}",
+    "title": "Revisar cantidades",
+    "description": "La cantidad indicada en el nombre del artículo no coincide con los campos de entrada. Elige los valores que quieras y edítalos si es necesario antes de guardar.",
+    "detected": "Usar la indicación detectada",
+    "entered": "Usar la cantidad introducida",
+    "original": "Dejar el texto original sin cambios",
+    "originalLabel": "Entrada original",
+    "name": "Nombre del artículo",
+    "quantity": "Cantidad",
+    "unit": "Unidad",
+    "noUnit": "Sin unidad",
+    "confirm": "Añadir así",
+    "cancel": "Volver a la entrada",
+    "missingUnit": "La unidad detectada «{{unit}}» no está disponible en el hogar o no es inequívoca. Elige una unidad disponible o conserva el texto original.",
+    "chooseUnit": "Elige una unidad adecuada o conserva el texto original.",
+    "invalid": "Introduce un nombre de artículo y una cantidad válida con un máximo de tres decimales.",
+    "checkingUnits": "Cargando unidades …",
+    "unitsError": "No se han podido cargar las unidades. Inténtalo de nuevo."
+  }
 }

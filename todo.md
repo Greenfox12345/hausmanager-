@@ -4045,3 +4045,14 @@ Endnachweise: 2020 datenbankfreie Tests in 115 Dateien, TypeScript ohne Fehler, 
 
 Nachweise und Testgrenzen: `docs/shopping-loading-fix.md`. Sicherung über den zugehörigen Zielcheckpoint.
 Historische offene Aufgaben sind nicht Bestandteil dieses gezielten Bugfixes.
+
+## Einkaufsliste: Mengen aus neuen Artikeln erkennen (2026-12-07)
+
+- [x] Führende erste Mengenangabe mit passenden vorhandenen Haushaltseinheiten erkennen; weitere Zahlen und Produktmaße im Namen unverändert erhalten, einschließlich „40, 70 Millimeter Oblaten“, „2 kg Mehl“ und „3 Packungen Milch“.
+- [x] Direkt beim Tippen eine Vorschau zeigen, ohne den eingegebenen Namen oder manuelle Felder still umzuschreiben.
+- [x] Beim Speichern widersprüchliche Mengen/Einheiten vor dem ersten Schreibaufruf in einem mobil scrollbar bedienbaren Dialog klären: erkannte Angabe, eingestellte Menge oder Originaltext; Name/Menge/Einheit inline bearbeitbar.
+- [x] Abbrechen und Speicherfehler erhalten Eingaben; fehlende/mehrdeutige Einheiten, Ladefehler, Wiederholen und schnelle Mehrfachklicks sicher behandeln. Keine Datenbankmigration oder Bestandsänderung.
+- [x] Sieben Sprachen, 50 echte Parser- und 18 neue React-/tRPC-Regressionen, 46/46 mobile/Desktop-Browserprüfungen ohne echte APIs sowie alle 2.121 Standardtests in 118 Dateien, nichtinkrementelles TypeScript, i18n und Produktionsbuild erfolgreich geprüft.
+- [x] Vollständig geprüften Stand zur Checkpoint-Sicherung vorbereitet; keine ungefragte Veröffentlichung. 683 Quellhashes während/nach der Abschlussprüfung stabil, temporärer Browsereinstieg entfernt, main.tsx unverändert, Testserver beendet.
+
+Verhalten, Nachweise und Grenzen: `docs/shopping-quantity-recognition.md`. Historische offene Aufgaben unverändert.

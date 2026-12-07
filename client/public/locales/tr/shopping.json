@@ -152,5 +152,25 @@
   "itemDetails": "Öğe Detayları",
   "loadingList": "Alışveriş listesi yükleniyor...",
   "organizeAsTask": "Alışverişi görev olarak organize et",
-  "selectedItems": "Seçilen Öğeler"
+  "selectedItems": "Seçilen Öğeler",
+  "quantityRecognition": {
+    "hint": "Miktar algılandı: {{quantity}} {{unit}}. Ürün: {{name}}",
+    "title": "Miktar bilgilerini kontrol et",
+    "description": "Ürün adındaki miktar, giriş alanlarıyla eşleşmiyor. İstediğiniz değerleri seçin ve kaydetmeden önce gerekirse düzenleyin.",
+    "detected": "Algılanan bilgiyi kullan",
+    "entered": "Girilen miktarı kullan",
+    "original": "Orijinal metni değiştirmeden koru",
+    "originalLabel": "Orijinal giriş",
+    "name": "Ürün adı",
+    "quantity": "Miktar",
+    "unit": "Birim",
+    "noUnit": "Birim yok",
+    "confirm": "Bu şekilde ekle",
+    "cancel": "Girişe dön",
+    "missingUnit": "Algılanan “{{unit}}” birimi bu evde kullanılamıyor veya belirsiz. Kullanılabilir bir birim seçin ya da orijinal metni koruyun.",
+    "chooseUnit": "Lütfen uygun bir birim seçin veya orijinal metni koruyun.",
+    "invalid": "Lütfen bir ürün adı ve en fazla üç ondalık basamak içeren geçerli bir miktar girin.",
+    "checkingUnits": "Birimler yükleniyor …",
+    "unitsError": "Birimler yüklenemedi. Lütfen tekrar deneyin."
+  }
 }
