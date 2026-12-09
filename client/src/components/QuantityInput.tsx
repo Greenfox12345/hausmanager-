@@ -1,4 +1,5 @@
 import { Minus, Plus } from "lucide-react";
+import { adjustQuantityByStep } from "@shared/quantityAdjustment";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -32,18 +33,6 @@ interface QuantityInputProps {
   showUnitSelector?: boolean;
   /** Maximum allowed value */
   max?: number;
-}
-
-/**
- * Returns the step size for +/- buttons based on the current value.
- * - value < 100  → step 1
- * - 100 ≤ value < 1000 → step 50
- * - value ≥ 1000 → step 500
- */
-function getStep(value: number): number {
-  if (value >= 1000) return 500;
-  if (value >= 100) return 50;
-  return 1;
 }
 
 /**
@@ -86,15 +75,14 @@ export function QuantityInput({
   const { t } = useTranslation("units");
 
   const currentValue = value ?? 0;
-  const step = getStep(currentValue);
 
   const handleDecrement = () => {
-    const next = Math.max(0, currentValue - step);
+    const next = adjustQuantityByStep(currentValue, -1);
     onChange(next === 0 ? null : next);
   };
 
   const handleIncrement = () => {
-    const next = currentValue + step;
+    const next = adjustQuantityByStep(currentValue, 1);
     onChange(max !== undefined ? Math.min(next, max) : next);
   };
 

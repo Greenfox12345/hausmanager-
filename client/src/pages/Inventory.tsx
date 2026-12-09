@@ -1,6 +1,7 @@
 import { useBetaAccess } from "@/hooks/useBetaAccess";
 import { useWarehouseAbortScope, invalidateWarehouseForInventoryEdit, warehouseLanguage } from "@/hooks/beta-integration.warehouse.lifecycle";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { adjustQuantityByStep } from "@shared/quantityAdjustment";
 import { useTranslation } from "react-i18next";
 import { useLocation } from "wouter";
 import { useCompatAuth } from "@/hooks/useCompatAuth";
@@ -42,7 +43,7 @@ const normalizePhotoUrls = (photoUrls: any): Array<{ url: string; filename: stri
 };
 
 export default function Inventory() {
-  const { t, i18n } = useTranslation(["inventory", "common"]);
+  const { t, i18n } = useTranslation(["inventory", "common", "units"]);
   const language = warehouseLanguage(i18n);
   const [, setLocation] = useLocation();
   const { household, member, isAuthenticated } = useCompatAuth();
@@ -81,6 +82,8 @@ export default function Inventory() {
 
   // Quick-edit quantity state: maps itemId → pending quantity
   const [quickEditQty, setQuickEditQty] = useState<Record<number, number>>({});
+  // Sperrt auch Mehrfachereignisse vor dem nächsten React-Render.
+  const quantityWritePending = useRef(false);
 
   // Inline direct-input state: itemId → raw string being typed
   const [inlineEditQty, setInlineEditQty] = useState<Record<number, string | null>>({});
@@ -216,13 +219,28 @@ export default function Inventory() {
   const updateItemMutation = trpc.inventory.update.useMutation({
     onMutate: () => ({ ...beta }),
     onSuccess: (result, input, snapshot) => {
+      // Bestätigten Serverwert übernehmen, bevor der lokale Vorschauwert entfällt.
+      // Auch ein fehlgeschlagener Refetch darf keinen alten Bestand vortäuschen.
+      if (input.quantity !== undefined) {
+        const quantity = result.quantityReconciliation
+          ? result.quantityReconciliation.quantity
+          : input.quantity === null ? null : String(input.quantity);
+        utils.inventory.list.setData({ householdId: input.householdId }, current =>
+          current?.map(item => item.id === input.itemId ? { ...item, quantity } : item));
+        setQuickEditQty(prev => { const next = { ...prev }; delete next[input.itemId]; return next; });
+        setInlineEditQty(prev => { const next = { ...prev }; delete next[input.itemId]; return next; });
+      }
       void invalidateWarehouseForInventoryEdit(utils, beta, snapshot, input);
       if (result.quantityReconciliation?.corrections.length) toast.info(t("inventory:warehouse.regularQuantityReconciled"));
       utils.inventory.list.invalidate();
     },
-    onError: () => {
+    onError: (_error, input) => {
+      // Abgelehnte Änderungen nicht als gespeicherten Bestand stehen lassen.
+      // Ein vorhandener Texteingabeentwurf bleibt für die Korrektur erhalten.
+      setQuickEditQty(prev => { const next = { ...prev }; delete next[input.itemId]; return next; });
       toast.error(t("inventory:messages.updateError"));
     },
+    onSettled: () => { quantityWritePending.current = false; },
   });
 
   const deleteItemMutation = trpc.inventory.delete.useMutation({
@@ -390,46 +408,39 @@ export default function Inventory() {
     return true;
   });
 
-  /** Adaptive step size matching QuantityInput behavior */
-  function getStep(value: number): number {
-    if (value >= 1000) return 500;
-    if (value >= 100) return 50;
-    return 1;
-  }
+  /** Mengenänderung und Inline-Eingabe verwenden denselben synchronen Schutz. */
+  const saveQuantity = (item: (typeof items)[number], quantity: number) => {
+    if (quantityWritePending.current) return;
+    if (!Number.isFinite(quantity)) {
+      toast.error(t("inventory:messages.updateError"));
+      return;
+    }
+    quantityWritePending.current = true;
+    setQuickEditQty(prev => ({ ...prev, [item.id]: quantity }));
+    updateItemMutation.mutate({
+      itemId: item.id,
+      householdId: household.householdId,
+      memberId: member.memberId,
+      quantity,
+    });
+  };
 
-  /** Adjust quantity of an inventory item directly from the card */
-  const quickAdjustQty = (item: any, delta: number) => {
-    // Commit any pending inline edit first
+  /** DECIMAL-Texte und Dezimalzahlen ohne Verkettung oder Reststellen verändern. */
+  const quickAdjustQty = (item: (typeof items)[number], delta: -1 | 1) => {
     const pendingStr = inlineEditQty[item.id];
     const base = pendingStr != null
       ? (parseFloat(pendingStr) || 0)
       : (quickEditQty[item.id] ?? (item.quantity ?? 0));
-    setInlineEditQty((prev) => { const n = { ...prev }; delete n[item.id]; return n; });
-    const step = getStep(Math.abs(base));
-    const newQty = Math.max(0, base + delta * step);
-    setQuickEditQty((prev) => ({ ...prev, [item.id]: newQty }));
-    updateItemMutation.mutate({
-      itemId: item.id,
-      householdId: household!.householdId,
-      memberId: member!.memberId,
-      quantity: newQty,
-    });
+    saveQuantity(item, adjustQuantityByStep(base, delta));
   };
 
-  /** Commit the inline text input for a quantity */
-  const commitInlineQty = (item: any) => {
+  /** Texteingabe erst nach erfolgreichem Speichern schließen. */
+  const commitInlineQty = (item: (typeof items)[number]) => {
     const raw = inlineEditQty[item.id];
     if (raw == null) return;
     const parsed = parseFloat(raw);
-    const newQty = isNaN(parsed) ? (item.quantity ?? 0) : Math.max(0, parsed);
-    setInlineEditQty((prev) => { const n = { ...prev }; delete n[item.id]; return n; });
-    setQuickEditQty((prev) => ({ ...prev, [item.id]: newQty }));
-    updateItemMutation.mutate({
-      itemId: item.id,
-      householdId: household!.householdId,
-      memberId: member!.memberId,
-      quantity: newQty,
-    });
+    const newQty = isNaN(parsed) ? Number(item.quantity ?? 0) : Math.max(0, parsed);
+    saveQuantity(item, newQty);
   };
 
   const getCategoryStyle = (color: string) => {
@@ -682,6 +693,7 @@ export default function Inventory() {
                           size="icon"
                           className="h-6 w-6"
                           onClick={() => quickAdjustQty(item, -1)}
+                          aria-label={t("units:decrement")}
                           disabled={updateItemMutation.isPending || (displayQty ?? 0) <= 0}
                         >
                           <Minus className="h-3 w-3" />
@@ -690,6 +702,10 @@ export default function Inventory() {
                         {inlineEditQty[item.id] != null ? (
                           <input
                             type="number"
+                            min="0"
+                            step="0.001"
+                            aria-label={t("units:quantity")}
+                            disabled={updateItemMutation.isPending}
                             autoFocus
                             className="w-16 h-6 text-xs text-center rounded border border-input bg-background px-1 focus:outline-none focus:ring-1 focus:ring-ring"
                             value={inlineEditQty[item.id] ?? ''}
@@ -705,6 +721,7 @@ export default function Inventory() {
                             type="button"
                             className="inline-flex items-center text-xs font-medium px-2 py-0.5 rounded bg-muted text-muted-foreground min-w-[3rem] justify-center cursor-text hover:bg-muted/80"
                             title={t('inventory:actions.editQuantity', 'Menge direkt eingeben')}
+                            disabled={updateItemMutation.isPending}
                             onClick={() => setInlineEditQty((prev) => ({
                               ...prev,
                               [item.id]: String(displayQty ?? ''),
@@ -718,6 +735,7 @@ export default function Inventory() {
                           size="icon"
                           className="h-6 w-6"
                           onClick={() => quickAdjustQty(item, 1)}
+                          aria-label={t("units:increment")}
                           disabled={updateItemMutation.isPending}
                         >
                           <Plus className="h-3 w-3" />

@@ -4056,3 +4056,12 @@ Historische offene Aufgaben sind nicht Bestandteil dieses gezielten Bugfixes.
 - [x] Vollständig geprüften Stand zur Checkpoint-Sicherung vorbereitet; keine ungefragte Veröffentlichung. 683 Quellhashes während/nach der Abschlussprüfung stabil, temporärer Browsereinstieg entfernt, main.tsx unverändert, Testserver beendet.
 
 Verhalten, Nachweise und Grenzen: `docs/shopping-quantity-recognition.md`. Historische offene Aufgaben unverändert.
+
+## Inventar: Mengenbuttons und Dezimalbestände (2026-12-09)
+
+- [x] Mengen über Plus/Minus numerisch statt als Text verändern; gültige Bestände mit bis zu drei Nachkommastellen ohne Gleitkomma-Restfehler erhöhen und verringern. Bestehende Schrittweiten und Untergrenze null erhalten.
+- [x] Dieselbe Korrektur in der gemeinsamen Mengen-Eingabe verwenden; echte Eingaben mit mehr als drei Nachkommastellen nicht still runden und serverseitige Bestands-/Beta-/Rechteprüfungen unverändert erhalten.
+- [x] Fehlgeschlagene Änderungen nicht als gespeicherten Bestand anzeigen; Eingaben erhalten und doppelte Übermittlung durch Enter/Fokusverlust oder schnelle Mehrfachklicks verhindern.
+- [x] Fehler mit datenbankfreien UI-/tRPC- und Rechenregressionen absichern; bestehende Tests, TypeScript, Übersetzungen und Produktionsbuild prüfen. Keine Migration oder Bestands-DML; geprüften Stand zur Checkpoint-Sicherung vorbereitet, nicht veröffentlicht.
+
+Nachweise: 2.240 Tests in 121 Dateien erfolgreich; darunter 32 echte Inventar-React-/tRPC-Tests bei Beta AUS/EIN, 54 Helfer-/Serververtragsfälle mit zusätzlich 24.000 Schleifenanpassungen und 33 Tests der gemeinsamen Mengen-Eingabe. Vor dem Fix scheiterten 26 von 28 anfänglichen Inventar-Regressionen. Nichtinkrementelles TypeScript, i18n und Produktionsbuild erfolgreich. Ursache und Grenzen: `docs/inventory-quantity-buttons.md`. Nur dieser neue Arbeitsblock wurde bearbeitet.

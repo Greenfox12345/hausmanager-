@@ -1,0 +1,70 @@
+{
+  "routes": [
+    {
+      "path": "/"
+    },
+    {
+      "path": "/login"
+    },
+    {
+      "path": "/register"
+    },
+    {
+      "path": "/household-selection"
+    },
+    {
+      "path": "/shopping"
+    },
+    {
+      "path": "/tasks"
+    },
+    {
+      "path": "/calendar"
+    },
+    {
+      "path": "/projects"
+    },
+    {
+      "path": "/history"
+    },
+    {
+      "path": "/neighborhood"
+    },
+    {
+      "path": "/members"
+    },
+    {
+      "path": "/inventory"
+    },
+    {
+      "path": "/inventory/:id"
+    },
+    {
+      "path": "/garden"
+    },
+    {
+      "path": "/borrows"
+    },
+    {
+      "path": "/plankiste"
+    },
+    {
+      "path": "/plansack"
+    },
+    {
+      "path": "/share/plan/:token"
+    },
+    {
+      "path": "/privacy"
+    },
+    {
+      "path": "/imprint"
+    },
+    {
+      "path": "/settings"
+    },
+    {
+      "path": "/balance"
+    }
+  ]
+}
